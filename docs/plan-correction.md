@@ -179,7 +179,7 @@ versé la cagnotte au bénéficiaire. Le serveur ne déclenche rien seul.
 
 ---
 
-## Étape 3 — Dette (`outstandingDebt`) et `ARREARS_DEDUCTION` — LARGEMENT FAIT
+## Étape 3 — Dette (`outstandingDebt`) et `ARREARS_DEDUCTION` — FAIT
 
 - [x] **3.1** Règle retenue : avant l'échéance, versement seulement si
   toutes les cotisations sont reçues ; après l'échéance, le caissier peut
@@ -191,15 +191,27 @@ versé la cagnotte au bénéficiaire. Le serveur ne déclenche rien seul.
   (`ARREARS_DEDUCTION`, `deductedAmount`/`paidOutAmount` du cycle).
 - [x] **3.4** Tests dans `rotation.service.spec.ts`.
 
-Reste ouvert :
-- [ ] **3.5** Aucun moyen de **payer une dette** directement : un membre
-  en retard ne peut plus cotiser à un cycle clos. Ajouter un paiement
-  « régulariser ma dette » (transaction dédiée, réduit `outstandingDebt`).
-- [ ] **3.6** La dette d'un membre dont le tour est **déjà passé** n'est
-  jamais déduite (seulement réclamée à la sortie du groupe). Décider :
-  relance, blocage, ou déduction sur la rotation suivante.
-- [ ] **3.7** L'écran 71 affiche « taux de remboursement 100 % » en dur,
-  faux après un versement partiel.
+- [x] **3.5 — Payer une dette directement.** Option A : le membre paie
+  le caissier sur le compte de dépôt puis **déclare** le paiement
+  (`POST /groups/:id/debt/payments`, ligne `ARREARS_PAYMENT` PENDING,
+  paiement partiel accepté). Le **caissier confirme** la réception (la
+  dette baisse) ou la **rejette**
+  (`POST /groups/:id/debt/payments/:txId/decision`). Une déclaration en
+  attente bloque la demande de sortie et est annulée si la sortie est
+  décidée (la dette passe dans le solde de sortie). Mobile : écran
+  « Régulariser ma dette », bandeau dans le détail du groupe, carte de
+  confirmation côté caissier. La somme reçue reste due aux bénéficiaires
+  dont le tour a été versé sans cette cotisation : le caissier la leur
+  reverse (pas de suivi automatique).
+- [x] **3.6 — Dette d'un membre dont le tour est passé.** Décision :
+  relance hebdomadaire (lundi 9 h, heure de Douala) de chaque membre
+  endetté et récapitulatif au caissier ; la dette reste réclamée au
+  règlement de sortie (5.1). Aucun blocage.
+- [x] **3.7** Écran 71 : le taux affiché est la part des cotisations
+  attendues reçues (calculée au versement), le sous-titre signale les
+  cotisations manquantes reportées en dette.
+
+Tests : `debt.service.spec.ts`.
 
 ---
 
@@ -319,7 +331,7 @@ disponibles (cf. README, "Étapes suivantes" #2).
 | 0 | Sécurité & quick wins | — | Fait (branche `fix/backend-step0-security`) |
 | 1 | Traçage prêt ↔ transaction | Étape 2 (pattern réutilisé) | Fait (branche `fix/backend-step1-loan-tracing`) |
 | 2 | Versement de tour de rotation | Étape 3 | Fait |
-| 3 | Dette & déduction d'arrérages | — | Fait, sauf 3.5-3.7 |
+| 3 | Dette & déduction d'arrérages | — | Fait |
 | 4 | Versement de cagnotte événement | — | À faire |
 | 5 | Sortie de groupe avec dette | — | Fait |
 | 6 | Notifications push | Identifiants prod Expo | À faire |
