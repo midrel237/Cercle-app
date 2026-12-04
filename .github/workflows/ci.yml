@@ -12,6 +12,24 @@ jobs:
     defaults:
       run:
         working-directory: apps/backend
+    # Base éphémère : vérifie que les migrations s'appliquent réellement
+    # (comme en prod) et qu'elles couvrent tout le schéma Prisma.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: cercle
+          POSTGRES_PASSWORD: cercle
+          POSTGRES_DB: cercle_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cercle"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://cercle:cercle@localhost:5432/cercle_db?schema=public
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +45,12 @@ jobs:
 
       - name: Prisma generate
         run: npx prisma generate
+
+      - name: Migrations (prisma migrate deploy)
+        run: npx prisma migrate deploy
+
+      - name: Migrations à jour avec le schéma
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
       - name: Lint
         run: npm run lint --if-present

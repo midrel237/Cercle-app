@@ -11,6 +11,8 @@
     "test": "jest",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "start:release": "prisma migrate deploy && node dist/main",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
