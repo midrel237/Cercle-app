@@ -61,6 +61,8 @@ export class StatementsService {
       LOAN_REPAYMENT: 'Remboursement',
       MEMBER_EXIT_SETTLEMENT: 'Reglement sortie',
       MEMBER_EXIT_REFUND: 'Remboursement sortie',
+      ARREARS_DEDUCTION: 'Deduction arrieres',
+      ARREARS_PAYMENT: 'Reglement dette',
       EVENT_PAYOUT: 'Versement cagnotte',
     };
 

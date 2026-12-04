@@ -377,7 +377,14 @@
     "exitSettlementAlertTitle": "Confirmer ?",
     "exitSettlementAlertReceived": "Confirmez-vous avoir reçu {{amount}} FCFA de {{name}} ? Sa sortie deviendra effective.",
     "exitSettlementAlertRefunded": "Confirmez-vous avoir versé {{amount}} FCFA à {{name}} ?",
-    "exitSettlementConfirmError": "Impossible de confirmer pour l'instant. Réessayez."
+    "exitSettlementConfirmError": "Impossible de confirmer pour l'instant. Réessayez.",
+    "myDebtTitle": "Vous devez {{amount}} FCFA au groupe",
+    "myDebtText": "Cotisations manquées sur des tours déjà versés. Touchez pour régulariser auprès du caissier.",
+    "debtPaymentsTitle": "Paiements de dette à confirmer",
+    "debtPaymentLine": "{{name}} déclare vous avoir versé {{amount}} FCFA.",
+    "debtNotReceived": "Pas reçu",
+    "debtAlertReceived": "Confirmez-vous avoir reçu {{amount}} FCFA de {{name}} ? Sa dette sera réduite d'autant.",
+    "debtAlertRejected": "Confirmez-vous ne pas avoir reçu {{amount}} FCFA de {{name}} ? Sa déclaration sera annulée."
   },
   "groupChat": {
     "title": "Discussion",
@@ -723,8 +730,10 @@
     "title": "Cycle terminé !",
     "subtitle": "{{group}} a bouclé son cycle {{cycle}} sans aucun défaut de paiement.",
     "distributedLabel": "FCFA distribués",
-    "repaymentRateLabel": "Taux de remboursement",
-    "newCycleButton": "Démarrer un nouveau cycle"
+    "repaymentRateLabel": "Cotisations reçues",
+    "newCycleButton": "Retour au groupe",
+    "subtitleWithDebts_one": "{{group}} a bouclé son cycle {{cycle}} : {{count}} cotisation manquante, reportée en dette.",
+    "subtitleWithDebts_other": "{{group}} a bouclé son cycle {{cycle}} : {{count}} cotisations manquantes, reportées en dette."
   },
   "profileScreen": {
     "title": "Profil",
@@ -801,5 +810,21 @@
     "autoReply": "Merci pour votre message ! Un conseiller vous répond dans quelques minutes. Si votre demande concerne un paiement, gardez la référence de la transaction à portée de main.",
     "typing": "Support écrit…",
     "placeholder": "Écrivez votre message…"
+  },
+  "debtScreen": {
+    "title": "Régulariser ma dette",
+    "subtitle": "Des tours ont été versés sans votre cotisation : ce montant est dû au groupe. Versez-le au caissier, puis déclarez votre paiement.",
+    "debtLabel": "Dette",
+    "pendingLabel": "Paiement déclaré, en attente",
+    "declareHint": "Une fois le transfert fait, déclarez-le : le caissier confirmera la réception et votre dette sera réduite.",
+    "pendingHint": "Votre paiement attend la confirmation du caissier.",
+    "exitHint": "Votre dette est incluse dans le règlement de sortie en cours.",
+    "noDebt": "Vous n'avez aucune dette dans ce groupe.",
+    "declareButton": "J'ai payé le caissier",
+    "declaring": "Envoi…",
+    "declareAlertTitle": "Déclarer le paiement ?",
+    "declareAlertBody": "Confirmez-vous avoir versé {{amount}} au caissier ?",
+    "loadError": "Impossible de charger votre dette pour l'instant.",
+    "declareError": "Impossible de déclarer le paiement pour l'instant. Réessayez."
   }
 }

@@ -15,7 +15,10 @@ import { RequestGroupExitDto } from './dto/request-exit.dto';
 import { DecideGroupExitDto } from './dto/decide-exit.dto';
 import { ConfirmPayoutDto } from './dto/confirm-payout.dto';
 import { ConfirmExitSettlementDto } from './dto/confirm-exit-settlement.dto';
+import { DeclareDebtPaymentDto } from './dto/declare-debt-payment.dto';
+import { DecideDebtPaymentDto } from './dto/decide-debt-payment.dto';
 import { RotationService } from './rotation.service';
+import { DebtService } from './debt.service';
 
 @UseGuards(JwtAuthGuard)
 @Controller('groups')
@@ -23,6 +26,7 @@ export class GroupsController {
   constructor(
     private readonly groupsService: GroupsService,
     private readonly rotationService: RotationService,
+    private readonly debtService: DebtService,
   ) {}
 
   @Post()
@@ -201,6 +205,39 @@ export class GroupsController {
     @Body() dto: RequestGroupExitDto,
   ) {
     return this.groupsService.requestExit(id, user.sub, dto);
+  }
+
+  // Dette du demandeur et compte du caissier à payer (point 3.5).
+  @Get(':id/debt')
+  debtSummary(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.debtService.summary(id, user.sub);
+  }
+
+  // Le membre déclare avoir payé sa dette au caissier.
+  @Post(':id/debt/payments')
+  declareDebtPayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: DeclareDebtPaymentDto,
+  ) {
+    return this.debtService.declarePayment(id, user.sub, dto.amount);
+  }
+
+  // Paiements de dette déclarés, en attente du caissier.
+  @Get(':id/debt/payments')
+  listDebtPayments(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.debtService.listPending(id, user.sub);
+  }
+
+  // Le caissier confirme (ou rejette) un paiement de dette déclaré.
+  @Post(':id/debt/payments/:transactionId/decision')
+  decideDebtPayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('transactionId') transactionId: string,
+    @Body() dto: DecideDebtPaymentDto,
+  ) {
+    return this.debtService.decide(id, transactionId, user.sub, dto.received);
   }
 
   // Règlements / remboursements de sortie en attente du caissier.

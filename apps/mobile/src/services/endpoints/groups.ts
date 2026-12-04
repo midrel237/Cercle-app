@@ -49,6 +49,8 @@ export interface GroupMemberLiteDto {
   joinStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   isActive: boolean;
   exitStatus: ExitStatus;
+  /** Cotisations manquées sur des tours déjà versés (Decimal sérialisé). */
+  outstandingDebt: string;
   joinedAt: string;
   user: { id: string; fullName: string | null };
 }
@@ -217,6 +219,29 @@ export interface ExitSettlementsDto {
   items: ExitSettlementItemDto[];
 }
 
+/** Dette du membre et compte du caissier à payer (point 3.5). */
+export interface DebtSummaryDto {
+  outstandingDebt: number;
+  /** Paiement déclaré, en attente de confirmation du caissier. */
+  pendingAmount: number;
+  canDeclare: boolean;
+  cashierName: string | null;
+  depositAccount: { provider: 'MTN_MOMO' | 'ORANGE_MONEY' | null; phoneNumber: string } | null;
+}
+
+export interface DebtPaymentItemDto {
+  transactionId: string;
+  userId: string;
+  fullName: string | null;
+  amount: number;
+  declaredAt: string;
+}
+
+export interface DebtPaymentsDto {
+  canConfirm: boolean;
+  items: DebtPaymentItemDto[];
+}
+
 /** Écran 52 — miroir exact de listExitRequests. */
 export interface ExitRequestRowDto {
   memberId: string;
@@ -332,6 +357,21 @@ export const groupsApi = {
   /** Décision admin sur une demande de sortie — écran 52. */
   decideExit: (groupId: string, memberId: string, approve: boolean) =>
     apiClient.post(`/groups/${groupId}/exit-decision`, { memberId, approve }),
+
+  /** Ma dette dans le groupe et le compte du caissier à payer. */
+  getDebt: (groupId: string) => apiClient.get<DebtSummaryDto>(`/groups/${groupId}/debt`),
+
+  /** Je déclare avoir payé ma dette au caissier (défaut : toute la dette). */
+  declareDebtPayment: (groupId: string, amount?: number) =>
+    apiClient.post(`/groups/${groupId}/debt/payments`, amount !== undefined ? { amount } : {}),
+
+  /** Paiements de dette déclarés, en attente du caissier. */
+  listDebtPayments: (groupId: string) =>
+    apiClient.get<DebtPaymentsDto>(`/groups/${groupId}/debt/payments`),
+
+  /** Le caissier confirme (received) ou rejette un paiement de dette. */
+  decideDebtPayment: (groupId: string, transactionId: string, received: boolean) =>
+    apiClient.post(`/groups/${groupId}/debt/payments/${transactionId}/decision`, { received }),
 
   /** Règlements / remboursements de sortie en attente du caissier. */
   listExitSettlements: (groupId: string) =>

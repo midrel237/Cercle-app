@@ -31,6 +31,8 @@ const TYPE_LABEL: Record<string, string> = {
   LOAN_REPAYMENT: 'Remboursement',
   MEMBER_EXIT_SETTLEMENT: 'Règlement sortie',
   MEMBER_EXIT_REFUND: 'Remboursement sortie',
+  ARREARS_DEDUCTION: 'Déduction retards',
+  ARREARS_PAYMENT: 'Règlement dette',
   EVENT_PAYOUT: 'Versement cagnotte',
 };
 
