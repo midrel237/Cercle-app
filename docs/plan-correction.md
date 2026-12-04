@@ -154,77 +154,52 @@ Tests : `loans.service.spec.ts` (remboursements),
 
 ---
 
-## Étape 2 — Implémenter le versement de tour de rotation (cœur métier)
+## Étape 2 — Versement de tour de rotation (cœur métier) — FAIT
 
-**La fonctionnalité la plus critique manquante du projet.** Dépend de
-l'étape 1 pour le pattern de traçage transaction ↔ entité métier
-(`cycleId` existe déjà sur `LedgerTransaction`, donc pas de migration
-nécessaire ici — contrairement aux prêts).
+Règle produit retenue (Option A, §7) : **le caissier confirme** avoir
+versé la cagnotte au bénéficiaire. Le serveur ne déclenche rien seul.
 
-- [ ] **2.1** Ajouter `GroupsService.checkCycleCompletion(cycleId)` (ou
-  logique équivalente déclenchée après chaque confirmation de cotisation
-  via le webhook) :
-  - compte les `LedgerTransaction` `CONTRIBUTION` `CONFIRMED` du cycle actif
-    vs le nombre de membres actifs du groupe ;
-  - si complet : dans une **transaction Prisma (`$transaction`)** —
-    1. crée la `LedgerTransaction` `ROTATION_PAYOUT` (créditée au
-       bénéficiaire du cycle, montant = `expectedAmount - deductedAmount`,
-       cf. 2.3) ;
-    2. passe le `Cycle` en `COMPLETED`, renseigne `paidOutAmount` ;
-    3. active le cycle suivant (`cycleNumber + 1`) s'il existe, sinon
-       marque le groupe comme ayant terminé sa rotation complète (champ à
-       définir : soit déduit de `COMPLETED` sur le dernier cycle, soit un
-       nouveau statut `Group.rotationCompletedAt`).
+- [x] **2.1** `RotationService.confirmPayout`
+  (`POST /groups/:id/cycles/:cycleId/payout`, caissier désigné, à défaut
+  l'admin) : dans une transaction Prisma, passe le cycle en `COMPLETED`
+  (garde `updateMany … status: 'ACTIVE'` contre un double versement
+  concurrent), crée `ROTATION_PAYOUT` (`CONFIRMED`, référence opérateur
+  optionnelle), active le cycle suivant.
+- [x] **2.2** Webhook : une cotisation confirmée appelle
+  `onContributionConfirmed` — collecte complète → notification « Cagnotte
+  prête à verser » au caissier.
+- [x] **2.3** Déduction des arrérages : voir étape 3.
+- [x] **2.4** Notifications bénéficiaire et retardataires ; mobile : carte
+  « Versement du tour » sur l'écran 31 (caissier uniquement), montant
+  collecté affiché, redirection vers l'écran 71 « Cycle terminé ».
+- [x] **2.5** Tests : `groups/rotation.service.spec.ts`.
 
-- [ ] **2.2** Brancher cet appel à l'endroit où une cotisation passe
-  `CONFIRMED` : `PaymentsService.handleWebhook` → `transactionsService.confirm`
-  (`payments.service.ts:195`). Après confirmation, si `type === 'CONTRIBUTION'`
-  et `cycleId` renseigné, appeler `checkCycleCompletion`.
-
-- [ ] **2.3** Implémenter la déduction des arrérages (voir étape 3) au
-  moment du calcul du `paidOutAmount` — sinon les deux fonctionnalités se
-  recoupent ; les développer dans le même PR a du sens.
-
-- [ ] **2.4** Notifier le bénéficiaire (et idéalement le groupe) à la
-  complétion du cycle — réutilise `NotificationsService.create` déjà
-  existant (type `GROUP_ACTIVITY`), alimente enfin l'écran mobile
-  `group/[id]/cycle-completed.tsx` qui n'a aujourd'hui aucune donnée
-  réelle à afficher.
-
-- [ ] **2.5** Tests : scénario complet à 3 membres — tous cotisent →
-  `ROTATION_PAYOUT` créé, cycle 1 `COMPLETED`, cycle 2 `ACTIVE` ; scénario
-  incomplet (2/3 cotisations) → rien ne se déclenche.
-
-**Risque principal** : concurrence (deux webhooks de confirmation
-arrivant presque simultanément pour les deux dernières cotisations du
-cycle). Utiliser une contrainte ou un verrou (`SELECT ... FOR UPDATE` via
-Prisma raw, ou re-vérifier le statut du cycle à l'intérieur de la
-transaction avant de créer le payout) pour éviter un double versement.
+`GET /groups/:id/cycle-status` renvoie `payout` : `collectedAmount`,
+`allPaid`, `readyForPayout`, `canConfirmPayout`.
 
 ---
 
-## Étape 3 — Implémenter `outstandingDebt` et `ARREARS_DEDUCTION`
+## Étape 3 — Dette (`outstandingDebt`) et `ARREARS_DEDUCTION` — LARGEMENT FAIT
 
-Dépend de l'étape 2 (le point de déduction est au moment du payout).
+- [x] **3.1** Règle retenue : avant l'échéance, versement seulement si
+  toutes les cotisations sont reçues ; après l'échéance, le caissier peut
+  verser le collecté, et chaque cotisation manquante (hors bénéficiaire,
+  dont l'absence réduit simplement sa propre cagnotte) devient une dette.
+- [x] **3.2** Dette incrémentée au versement ; une cotisation `PENDING`
+  confirmée après coup (cycle déjà versé) rembourse la dette.
+- [x] **3.3** Au versement, la dette du bénéficiaire est déduite
+  (`ARREARS_DEDUCTION`, `deductedAmount`/`paidOutAmount` du cycle).
+- [x] **3.4** Tests dans `rotation.service.spec.ts`.
 
-- [ ] **3.1** Décider du déclencheur d'accumulation de dette : au passage
-  `LATE_PAYMENT_ALERT` du cron (`notifications.service.ts:49`) ? À la
-  clôture du cycle si un membre n'a jamais payé sa cotisation avant que le
-  cycle suivant démarre ? Trancher la règle produit exacte avant de coder
-  (le schéma Prisma documente l'intention mais pas la règle de
-  déclenchement précise).
-
-- [ ] **3.2** Incrémenter `GroupMember.outstandingDebt` au moment choisi.
-
-- [ ] **3.3** Dans `checkCycleCompletion` (étape 2.1), si le bénéficiaire a
-  un `outstandingDebt > 0`, créer une `LedgerTransaction`
-  `ARREARS_DEDUCTION` et réduire le `paidOutAmount` en conséquence, puis
-  remettre `outstandingDebt` à 0 (ou au solde restant si déduction
-  partielle faute de cagnotte suffisante — à trancher en 3.1).
-
-- [ ] **3.4** Tests : membre en retard reçoit son tour avec dette →
-  `ARREARS_DEDUCTION` créée, `paidOutAmount` réduit, `outstandingDebt`
-  remis à zéro.
+Reste ouvert :
+- [ ] **3.5** Aucun moyen de **payer une dette** directement : un membre
+  en retard ne peut plus cotiser à un cycle clos. Ajouter un paiement
+  « régulariser ma dette » (transaction dédiée, réduit `outstandingDebt`).
+- [ ] **3.6** La dette d'un membre dont le tour est **déjà passé** n'est
+  jamais déduite (seulement réclamée à la sortie du groupe). Décider :
+  relance, blocage, ou déduction sur la rotation suivante.
+- [ ] **3.7** L'écran 71 affiche « taux de remboursement 100 % » en dur,
+  faux après un versement partiel.
 
 ---
 
@@ -246,6 +221,12 @@ déjà été posé.
 ---
 
 ## Étape 5 — Corriger le flux de sortie de groupe avec dette
+
+- [ ] **5.0 — BLOQUANT (découvert à l'étape 2)** : un membre qui quitte le
+  groupe (ou en est retiré) **avant son tour** garde son cycle `PENDING`.
+  Quand ce cycle devient actif, le versement est refusé (« bénéficiaire
+  plus membre actif ») et la rotation se fige. À la sortie, il faut
+  retirer son cycle de la rotation (ou décaler les suivants).
 
 Indépendant des étapes 2-4, mais plus simple à traiter après avoir mis en
 place le pattern `$transaction` pour les opérations financières
@@ -300,6 +281,13 @@ disponibles (cf. README, "Étapes suivantes" #2).
 - [ ] **7.5** Expirer les transactions `PENDING` sans webhook (paiement
   abandonné) et revérifier le montant auprès de l'API CinetPay
   (`/v2/payment/check`) avant de confirmer.
+- [ ] **7.6 — À arbitrer (produit/juridique)** : l'intégration CinetPay
+  actuelle encaisse les cotisations sur le **compte marchand de Cercle**
+  (`CINETPAY_SITE_ID`), alors que l'Option A prévoit que la plateforme ne
+  détient jamais les fonds (compte de dépôt du caissier). Soit les
+  cotisations sont reversées automatiquement au caissier (API de
+  transfert), soit le paiement in-app est remplacé par un paiement direct
+  au compte du caissier, déclaré puis confirmé.
 - [ ] **7.3** Optimiser le cron de retards (`notifications.service.ts:49`)
   si le nombre de groupes actifs devient significatif (actuellement O(n)
   requêtes par cycle en retard — acceptable à l'échelle MVP).
@@ -312,10 +300,10 @@ disponibles (cf. README, "Étapes suivantes" #2).
 |---|---|---|---|
 | 0 | Sécurité & quick wins | — | Fait (branche `fix/backend-step0-security`) |
 | 1 | Traçage prêt ↔ transaction | Étape 2 (pattern réutilisé) | Fait (branche `fix/backend-step1-loan-tracing`) |
-| 2 | Versement de tour de rotation | Étape 3 | À faire |
-| 3 | Dette & déduction d'arrérages | — | À faire |
+| 2 | Versement de tour de rotation | Étape 3 | Fait |
+| 3 | Dette & déduction d'arrérages | — | Fait, sauf 3.5-3.7 |
 | 4 | Versement de cagnotte événement | — | À faire |
-| 5 | Sortie de groupe avec dette | — | À faire |
+| 5 | Sortie de groupe avec dette | — | À faire (5.0 bloquant) |
 | 6 | Notifications push | Identifiants prod Expo | À faire |
 | 7 | Finitions mineures | — | À faire |
 
