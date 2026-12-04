@@ -19,6 +19,7 @@ import { FadeIn, PopIn } from '../../src/components/motion';
 import { authApi } from '../../src/services/endpoints/auth';
 import { setStoredAccessToken, getStoredPhoneNumber } from '../../src/services/api-client';
 import { useAuthStore } from '../../src/store/auth.store';
+import { registerPushToken } from '../../src/services/push';
 import { colors, fonts, radii, spacing } from '../../src/theme';
 
 const PIN_LENGTH = 4;
@@ -97,6 +98,7 @@ export default function LoginScreen() {
         trustScore: 50,
         preferredCurrency: 'XAF',
       } as never);
+      void registerPushToken();
       router.replace('/(tabs)');
     } catch {
       setError(t('auth.loginPinError'));

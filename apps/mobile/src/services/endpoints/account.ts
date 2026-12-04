@@ -83,4 +83,10 @@ export const notificationsApi = {
 
   /** Marquer une notification comme lue. */
   markRead: (id: string) => apiClient.patch<NotificationDto>(`/notifications/${id}/read`),
+
+  /** Jeton Expo Push de l'appareil (push serveur, secours SMS sinon). */
+  registerPushToken: (token: string) => apiClient.put<void>('/notifications/push-token', { token }),
+
+  /** Déconnexion : plus de push vers cet appareil. */
+  clearPushToken: () => apiClient.delete<void>('/notifications/push-token'),
 };

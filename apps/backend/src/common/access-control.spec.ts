@@ -82,7 +82,7 @@ describe('Contrôle d’accès', () => {
     it('ne touche que les notifications de l’appelant', async () => {
       const prisma = prismaWithMember(null);
       prisma.notification.updateMany.mockResolvedValue({ count: 0 });
-      const service = new NotificationsService(prisma as unknown as PrismaService);
+      const service = new NotificationsService(prisma as unknown as PrismaService, {} as never, {} as never);
       await expect(service.markRead('n1', 'someone-else')).rejects.toBeInstanceOf(
         NotFoundException,
       );

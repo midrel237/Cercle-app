@@ -1,6 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { NotificationsService } from './notifications.service';
 import { PrismaService } from '../database/prisma.service';
+import { SmsService } from '../common/sms/sms.service';
+import { ExpoPushClient } from './expo-push.client';
 
 /**
  * Tests du cron des retards de cotisation (§4.1 du cahier des charges) :
@@ -26,6 +28,8 @@ describe('NotificationsService — cron des retards', () => {
       providers: [
         NotificationsService,
         { provide: PrismaService, useValue: prisma },
+        { provide: ExpoPushClient, useValue: { send: jest.fn() } },
+        { provide: SmsService, useValue: { send: jest.fn() } },
       ],
     }).compile();
     service = module.get(NotificationsService);
