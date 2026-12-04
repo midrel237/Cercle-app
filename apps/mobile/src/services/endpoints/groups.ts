@@ -185,6 +185,8 @@ export interface ReminderResultDto {
 /** Écran 50 — miroir exact de exitPreview. */
 export interface ExitPreviewDto {
   rotationReceived: boolean;
+  /** Bénéficiaire du cycle en cours : sortie impossible avant son versement. */
+  isCurrentBeneficiary: boolean;
   rotationCycleNumber: number | null;
   contributionsPaid: string;
   outstandingDebt: string;
@@ -200,6 +202,8 @@ export interface ExitRequestRowDto {
   requestedAt: string | null;
   reason: string | null;
   rotationReceived: boolean;
+  /** Bénéficiaire du cycle en cours : sortie impossible avant son versement. */
+  isCurrentBeneficiary: boolean;
   amountToRefund: string;
   amountToSettle: string;
 }

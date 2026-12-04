@@ -27,8 +27,12 @@ export default function RemoveMemberConfirmScreen() {
     try {
       await groupsApi.removeMember(id, memberId);
       router.replace({ pathname: '/group/[id]/members', params: { id } });
-    } catch {
-      setError(t('membersScreen.removeError'));
+    } catch (e) {
+      // 409 : le membre est le bénéficiaire du cycle en cours.
+      const status = (e as { response?: { status?: number } }).response?.status;
+      setError(
+        t(status === 409 ? 'membersScreen.removeBlockedCurrentBeneficiary' : 'membersScreen.removeError'),
+      );
       setRemoving(false);
     }
   };
