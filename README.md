@@ -26,6 +26,8 @@ charges Tontine App* et à la maquette `Cercle_maquettes_ecrans.html` (80 écran
 - Cartographie des 80 écrans : docs/screens-map.md
 - **Plan de correction et d'avancement (audit backend, suivi à cocher) :
   docs/plan-correction.md**
+- **Mise en production (backend, EAS, notifications push) :
+  docs/mise-en-production.md**
 
 ## Démarrage
 
@@ -59,11 +61,16 @@ npm run mobile                      # Expo (autre terminal)
   `ROTATION_PAYOUT` tracé, cycle clôturé, suivant activé. Versement partiel
   après l'échéance : les cotisations manquantes deviennent une dette,
   déduite du tour du retardataire (`ARREARS_DEDUCTION`).
-- ✅ **Sortie avant son tour (point 5.0)** : le cycle du partant est supprimé
-  et les suivants avancent ; le bénéficiaire du cycle en cours ne peut pas
-  partir avant son versement.
-- ✅ Tests Jest : **63** (CI GitHub Actions : lint, build, tests backend ;
-  lint, tsc mobile).
+- ✅ **Dette (étape 3)** : le membre endetté paie le caissier et déclare son
+  paiement, le caissier confirme ; relance hebdomadaire des dettes.
+- ✅ **Cagnotte d'événement (étape 4)** : versement au bénéficiaire
+  (`EVENT_PAYOUT`) confirmé par le caissier après la clôture.
+- ✅ **Sortie de groupe (étape 5)** : avant son tour, le cycle du partant est
+  supprimé et ses cotisations remboursées ; après son tour, il règle ses
+  retards + les cycles restants, confirmés par le caissier.
+- ✅ **Notifications push (étape 6)** : Expo Push, SMS de secours.
+- ✅ Tests Jest : **91** (CI GitHub Actions : migrations appliquées sur une
+  base PostgreSQL éphémère, lint, build, tests backend ; lint, tsc mobile).
 
 ### Mobile (Expo 57 + Expo Router)
 
@@ -79,17 +86,14 @@ npm run mobile                      # Expo (autre terminal)
 
 Détail, règles retenues et état d'avancement : **docs/plan-correction.md**.
 
-1. Sortie d'un membre ayant déjà reçu son tour (point 5.1, en cours) :
-   règlement des retards + cycles restants, confirmé par le caissier.
-2. Cagnotte d'événement : versement au bénéficiaire (`EVENT_PAYOUT`).
-3. Dette : paiement direct par le membre, dette d'un membre dont le tour
-   est passé.
-4. **À arbitrer** : l'encaissement CinetPay se fait sur le compte marchand
+1. Finitions de l'étape 7 : route `/auth/refresh`, expiration des paiements
+   abandonnés et vérification du montant auprès de CinetPay, partage du reçu.
+2. **À arbitrer** : l'encaissement CinetPay se fait sur le compte marchand
    Cercle, alors que l'Option A prévoit que la plateforme ne détient jamais
    les fonds (point 7.6).
-5. Notifications push Expo (token par utilisateur), route `/auth/refresh`.
-6. Identifiants de production Termii / Didit / CinetPay ; PSP carte diaspora.
-7. Règle trustScore (dégradation, plancher, récupération).
+3. Comptes et identifiants de production (Expo/EAS, Firebase, Apple,
+   Termii, Didit, CinetPay) : docs/mise-en-production.md ; PSP carte diaspora.
+4. Règle trustScore (dégradation, plancher, récupération).
 
 ## Points d'attention
 
