@@ -1,8 +1,16 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { SmsService } from '../common/sms/sms.service';
 import { assertActiveMember, PUBLIC_USER_SELECT } from '../common/membership';
 import { RotationService } from './rotation.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateGroupDto } from './dto/create-group.dto';
 import { JoinGroupDto } from './dto/join-group.dto';
 import { DecideJoinDto } from './dto/decide-join.dto';
@@ -14,12 +22,16 @@ import { RegisterDepositAccountDto } from './dto/register-deposit-account.dto';
 import { RequestGroupExitDto } from './dto/request-exit.dto';
 import { DecideGroupExitDto } from './dto/decide-exit.dto';
 
+/** Préfixe de référence des lignes de règlement de sortie (cf. recordExitBalance). */
+const EXIT_REF_PREFIX = 'exit:';
+
 @Injectable()
 export class GroupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly smsService: SmsService,
     private readonly rotationService: RotationService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(userId: string, dto: CreateGroupDto) {
@@ -586,20 +598,152 @@ export class GroupsService {
       throw new BadRequestException('Impossible de retirer un autre administrateur.');
     }
     await this.rotationService.assertNotCurrentBeneficiary(groupId, member.userId);
+    const balance = await this.exitBalance(groupId, member);
 
+    // Exclusion : effet immédiat, le règlement éventuel reste à confirmer
+    // par le caissier s'il est un jour payé.
     return this.prisma.$transaction(async (tx) => {
+      await this.recordExitBalance(tx, groupId, member, balance);
       const removed = await tx.groupMember.update({
         where: { id: member.id },
         data: { isActive: false, exitStatus: 'APPROVED', exitDecidedAt: new Date() },
       });
-      await this.rotationService.removeFromRotation(tx, groupId, member.userId);
+      if (!balance.rotationReceived) {
+        await this.rotationService.removeFromRotation(tx, groupId, member.userId);
+      }
       return removed;
     });
   }
 
   /**
-   * Écran 50 — Aperçu de sortie volontaire : montants calculés serveur
-   * (mêmes règles que decideExit — jamais côté client).
+   * Solde de sortie d'un membre (mêmes règles pour l'aperçu, la décision
+   * et l'exclusion — jamais calculé côté client) :
+   * - tour pas encore reçu : remboursement de ses cotisations, net de sa
+   *   dette éventuelle ;
+   * - tour déjà reçu : il doit ses retards + une cotisation par cycle
+   *   restant qu'il n'a pas déjà payé, pour ne pas repartir avec l'argent
+   *   des autres.
+   */
+  private async exitBalance(
+    groupId: string,
+    member: { userId: string; outstandingDebt: Prisma.Decimal | number },
+  ) {
+    const [group, ownCycle, paid] = await Promise.all([
+      this.prisma.group.findUnique({ where: { id: groupId }, select: { contributionAmount: true } }),
+      this.prisma.cycle.findFirst({
+        where: { groupId, beneficiaryUserId: member.userId },
+        orderBy: { cycleNumber: 'desc' },
+      }),
+      this.prisma.ledgerTransaction.aggregate({
+        where: { groupId, userId: member.userId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
+        _sum: { amountXaf: true },
+      }),
+    ]);
+    const rotationReceived = ownCycle?.status === 'COMPLETED';
+    const contributionsPaid = Number(paid._sum.amountXaf ?? 0);
+    const outstandingDebt = Number(member.outstandingDebt);
+
+    let unpaidCycleIds: string[] = [];
+    if (rotationReceived) {
+      const open = await this.prisma.cycle.findMany({
+        where: { groupId, status: { in: ['ACTIVE', 'PENDING'] } },
+        select: { id: true },
+      });
+      const prepaid = await this.prisma.ledgerTransaction.findMany({
+        where: {
+          userId: member.userId,
+          type: 'CONTRIBUTION',
+          status: 'CONFIRMED',
+          cycleId: { in: open.map((c) => c.id) },
+        },
+        select: { cycleId: true },
+      });
+      const prepaidIds = new Set(prepaid.map((t) => t.cycleId));
+      unpaidCycleIds = open.map((c) => c.id).filter((id) => !prepaidIds.has(id));
+    }
+    const remainingCycles = unpaidCycleIds.length;
+
+    return {
+      rotationReceived,
+      isCurrentBeneficiary: ownCycle?.status === 'ACTIVE',
+      rotationCycleNumber: ownCycle?.cycleNumber ?? null,
+      contributionsPaid,
+      outstandingDebt,
+      remainingCycles,
+      unpaidCycleIds,
+      contributionAmount: Number(group?.contributionAmount ?? 0),
+      amountToRefund: rotationReceived ? 0 : Math.max(contributionsPaid - outstandingDebt, 0),
+      amountToSettle: rotationReceived
+        ? outstandingDebt + remainingCycles * Number(group?.contributionAmount ?? 0)
+        : 0,
+    };
+  }
+
+  /**
+   * Trace dans le ledger, en attente du caissier, ce que la sortie implique :
+   * - remboursement dû au membre (MEMBER_EXIT_REFUND) ;
+   * - ou règlement dû par le membre, ventilé pour que chaque franc ne soit
+   *   compté qu'une fois : une CONTRIBUTION par cycle restant (rattachée au
+   *   cycle, elle revient à son bénéficiaire) et un MEMBER_EXIT_SETTLEMENT
+   *   pour ses retards. Ces lignes portent la référence `exit:<memberId>:…`
+   *   qui permet au caissier de les confirmer ensemble.
+   */
+  private async recordExitBalance(
+    tx: Prisma.TransactionClient,
+    groupId: string,
+    member: { id: string; userId: string },
+    balance: Awaited<ReturnType<GroupsService['exitBalance']>>,
+  ) {
+    const base = { groupId, userId: member.userId, currency: 'XAF' as const, status: 'PENDING' as const };
+    if (balance.amountToSettle <= 0) {
+      if (balance.amountToRefund > 0) {
+        await tx.ledgerTransaction.create({
+          data: { ...base, type: 'MEMBER_EXIT_REFUND', amount: balance.amountToRefund, amountXaf: balance.amountToRefund },
+        });
+      }
+      return;
+    }
+
+    const ref = `${EXIT_REF_PREFIX}${member.id}:${Date.now()}`;
+    for (const cycleId of balance.unpaidCycleIds) {
+      await tx.ledgerTransaction.create({
+        data: {
+          ...base,
+          type: 'CONTRIBUTION',
+          cycleId,
+          amount: balance.contributionAmount,
+          amountXaf: balance.contributionAmount,
+          externalReference: `${ref}:${cycleId}`,
+        },
+      });
+    }
+    if (balance.outstandingDebt > 0) {
+      await tx.ledgerTransaction.create({
+        data: {
+          ...base,
+          type: 'MEMBER_EXIT_SETTLEMENT',
+          amount: balance.outstandingDebt,
+          amountXaf: balance.outstandingDebt,
+          externalReference: `${ref}:debt`,
+        },
+      });
+    }
+  }
+
+  /** Lignes de règlement de sortie d'un membre en attente de confirmation. */
+  private pendingExitRows(groupId: string, memberId: string) {
+    return this.prisma.ledgerTransaction.findMany({
+      where: {
+        groupId,
+        status: 'PENDING',
+        externalReference: { startsWith: `${EXIT_REF_PREFIX}${memberId}:` },
+      },
+    });
+  }
+
+  /**
+   * Écran 50 — Aperçu de sortie (montants calculés serveur) et, pour un
+   * membre en attente de règlement, le compte du caissier à payer.
    */
   async exitPreview(groupId: string, requesterId: string) {
     const member = await this.prisma.groupMember.findUnique({
@@ -609,25 +753,27 @@ export class GroupsService {
       throw new NotFoundException('Membre introuvable dans ce groupe.');
     }
 
-    const ownCycle = await this.prisma.cycle.findFirst({
-      where: { groupId, beneficiaryUserId: requesterId },
-      orderBy: { cycleNumber: 'desc' },
-    });
-    const rotationReceived = ownCycle?.status === 'COMPLETED';
-
-    const contributionsPaid = await this.prisma.ledgerTransaction.aggregate({
-      where: { groupId, userId: requesterId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
-      _sum: { amountXaf: true },
-    });
+    const [balance, pendingSettlement, group] = await Promise.all([
+      this.exitBalance(groupId, member),
+      this.pendingExitRows(groupId, member.id),
+      this.prisma.group.findUnique({
+        where: { id: groupId },
+        select: {
+          depositAccountProvider: true,
+          depositAccountPhoneNumber: true,
+          cashierMember: { select: { user: { select: PUBLIC_USER_SELECT } } },
+        },
+      }),
+    ]);
 
     return {
-      rotationReceived,
-      isCurrentBeneficiary: ownCycle?.status === 'ACTIVE',
-      rotationCycleNumber: ownCycle?.cycleNumber ?? null,
-      contributionsPaid: contributionsPaid._sum.amountXaf ?? 0,
-      outstandingDebt: member.outstandingDebt,
-      amountToRefund: rotationReceived ? 0 : (contributionsPaid._sum.amountXaf ?? 0),
-      amountToSettle: rotationReceived ? member.outstandingDebt : 0,
+      ...balance,
+      exitStatus: member.exitStatus,
+      pendingSettlementAmount: pendingSettlement.reduce((sum, t) => sum + Number(t.amount), 0),
+      cashierName: group?.cashierMember?.user.fullName ?? null,
+      depositAccount: group?.depositAccountPhoneNumber
+        ? { provider: group.depositAccountProvider, phoneNumber: group.depositAccountPhoneNumber }
+        : null,
     };
   }
 
@@ -639,33 +785,20 @@ export class GroupsService {
 
     const members = await this.prisma.groupMember.findMany({
       where: { groupId, isActive: true, exitStatus: 'REQUESTED' },
-      include: { user: { select: { id: true, fullName: true } } },
+      include: { user: { select: PUBLIC_USER_SELECT } },
       orderBy: { exitRequestedAt: 'asc' },
     });
 
     const result = [];
     for (const m of members) {
-      const ownCycle = await this.prisma.cycle.findFirst({
-        where: { groupId, beneficiaryUserId: m.userId },
-        orderBy: { cycleNumber: 'desc' },
-      });
-      const rotationReceived = ownCycle?.status === 'COMPLETED';
-
-      const paid = await this.prisma.ledgerTransaction.aggregate({
-        where: { groupId, userId: m.userId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
-        _sum: { amountXaf: true },
-      });
-
+      const balance = await this.exitBalance(groupId, m);
       result.push({
         memberId: m.id,
         userId: m.userId,
         fullName: m.user.fullName,
         requestedAt: m.exitRequestedAt,
         reason: m.exitReason,
-        rotationReceived,
-        isCurrentBeneficiary: ownCycle?.status === 'ACTIVE',
-        amountToRefund: rotationReceived ? 0 : (paid._sum.amountXaf ?? 0),
-        amountToSettle: rotationReceived ? m.outstandingDebt : 0,
+        ...balance,
       });
     }
     return result;
@@ -732,8 +865,8 @@ export class GroupsService {
     if (!member || !member.isActive) {
       throw new NotFoundException('Membre introuvable dans ce groupe.');
     }
-    if (member.exitStatus === 'REQUESTED') {
-      throw new BadRequestException('Une demande de sortie est déjà en attente pour ce membre.');
+    if (member.exitStatus === 'REQUESTED' || member.exitStatus === 'SETTLEMENT_PENDING') {
+      throw new BadRequestException('Une demande de sortie est déjà en cours pour ce membre.');
     }
     await this.rotationService.assertNotCurrentBeneficiary(groupId, userId);
 
@@ -768,39 +901,141 @@ export class GroupsService {
     }
 
     await this.rotationService.assertNotCurrentBeneficiary(groupId, member.userId);
-
-    const ownCycleCompleted = await this.prisma.cycle.findFirst({
-      where: { groupId, beneficiaryUserId: member.userId, status: 'COMPLETED' },
-    });
-    const paidSoFar = await this.prisma.ledgerTransaction.aggregate({
-      where: { groupId, userId: member.userId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
-      _sum: { amountXaf: true },
-    });
-    const settlement = ownCycleCompleted
-      ? Number(member.outstandingDebt)
-      : Number(paidSoFar._sum.amountXaf ?? 0);
+    const balance = await this.exitBalance(groupId, member);
 
     return this.prisma.$transaction(async (tx) => {
-      if (settlement > 0) {
-        await tx.ledgerTransaction.create({
-          data: {
-            groupId,
-            userId: member.userId,
-            type: 'MEMBER_EXIT_SETTLEMENT',
-            amount: settlement,
-            currency: 'XAF',
-            amountXaf: settlement,
-            status: 'PENDING',
-          },
+      await this.recordExitBalance(tx, groupId, member, balance);
+
+      // Tour déjà reçu et règlement dû : le membre reste dans le groupe
+      // (sans plus cotiser aux cycles) jusqu'à ce que le caissier confirme
+      // avoir reçu son règlement (confirmExitSettlement).
+      if (balance.amountToSettle > 0) {
+        return tx.groupMember.update({
+          where: { id: member.id },
+          data: { exitStatus: 'SETTLEMENT_PENDING', exitDecidedAt: new Date() },
         });
       }
+
       const exited = await tx.groupMember.update({
         where: { id: member.id },
         data: { exitStatus: 'APPROVED', exitDecidedAt: new Date(), isActive: false },
       });
-      await this.rotationService.removeFromRotation(tx, groupId, member.userId);
+      if (!balance.rotationReceived) {
+        await this.rotationService.removeFromRotation(tx, groupId, member.userId);
+      }
       return exited;
     });
+  }
+
+  /** Règlements (dus par un partant) et remboursements (dus à un partant) en attente du caissier. */
+  async listExitSettlements(groupId: string, requesterId: string) {
+    await this.assertIsMember(groupId, requesterId);
+    const [rows, canConfirm] = await Promise.all([
+      this.prisma.ledgerTransaction.findMany({
+        where: {
+          groupId,
+          status: 'PENDING',
+          OR: [
+            { type: 'MEMBER_EXIT_REFUND' },
+            { externalReference: { startsWith: EXIT_REF_PREFIX } },
+          ],
+        },
+        include: { user: { select: PUBLIC_USER_SELECT } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.rotationService.canConfirmPayout(groupId, requesterId),
+    ]);
+
+    const byMember = new Map<string, {
+      memberId: string; userId: string; fullName: string | null;
+      direction: 'SETTLEMENT' | 'REFUND'; amount: number;
+    }>();
+    const members = await this.prisma.groupMember.findMany({
+      where: { groupId, userId: { in: [...new Set(rows.map((r) => r.userId))] } },
+      select: { id: true, userId: true },
+    });
+    const memberIdOf = new Map(members.map((m) => [m.userId, m.id]));
+    for (const row of rows) {
+      const direction = row.type === 'MEMBER_EXIT_REFUND' ? 'REFUND' : 'SETTLEMENT';
+      const key = `${row.userId}:${direction}`;
+      const entry = byMember.get(key) ?? {
+        memberId: memberIdOf.get(row.userId) ?? '',
+        userId: row.userId,
+        fullName: row.user.fullName,
+        direction,
+        amount: 0,
+      };
+      entry.amount += Number(row.amount);
+      byMember.set(key, entry);
+    }
+    return { canConfirm, items: [...byMember.values()] };
+  }
+
+  /**
+   * Le caissier confirme avoir reçu le règlement d'un partant (SETTLEMENT)
+   * ou lui avoir versé son remboursement (REFUND). Un règlement reçu solde
+   * la dette et rend la sortie effective ; les cotisations qu'il contient
+   * comptent dès lors dans la cagnotte de leur cycle.
+   */
+  async confirmExitSettlement(
+    groupId: string,
+    memberId: string,
+    direction: 'SETTLEMENT' | 'REFUND',
+    requesterId: string,
+  ) {
+    if (!(await this.rotationService.canConfirmPayout(groupId, requesterId))) {
+      throw new ForbiddenException('Seul le caissier du groupe peut confirmer un règlement de sortie.');
+    }
+    const member = await this.prisma.groupMember.findFirst({
+      where: { id: memberId, groupId },
+      include: { user: { select: { language: true } }, group: { select: { name: true } } },
+    });
+    if (!member) throw new NotFoundException('Membre introuvable dans ce groupe.');
+
+    const rows =
+      direction === 'SETTLEMENT'
+        ? await this.pendingExitRows(groupId, member.id)
+        : await this.prisma.ledgerTransaction.findMany({
+            where: { groupId, userId: member.userId, type: 'MEMBER_EXIT_REFUND', status: 'PENDING' },
+          });
+    if (rows.length === 0) throw new NotFoundException('Aucun règlement de sortie en attente pour ce membre.');
+
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const { count } = await tx.ledgerTransaction.updateMany({
+        where: { id: { in: rows.map((r) => r.id) }, status: 'PENDING' },
+        data: { status: 'CONFIRMED', confirmedAt: now },
+      });
+      if (count !== rows.length) throw new ConflictException('Ce règlement est déjà traité.');
+
+      if (direction === 'SETTLEMENT') {
+        await tx.groupMember.update({
+          where: { id: member.id },
+          data:
+            member.exitStatus === 'SETTLEMENT_PENDING'
+              ? { outstandingDebt: 0, exitStatus: 'APPROVED', isActive: false, exitDecidedAt: now }
+              : { outstandingDebt: 0 },
+        });
+      }
+    });
+
+    const total = rows.reduce((sum, r) => sum + Number(r.amount), 0);
+    const amount = total.toLocaleString('fr-FR');
+    const fr = member.user.language === 'FR';
+    const group = member.group.name;
+    await this.notifications.create(
+      member.userId,
+      'GROUP_ACTIVITY',
+      fr ? 'Règlement de sortie confirmé' : 'Exit settlement confirmed',
+      direction === 'SETTLEMENT'
+        ? fr
+          ? `Le caissier de « ${group} » a confirmé la réception de votre règlement de ${amount} FCFA. Votre sortie du groupe est effective.`
+          : `The cashier of "${group}" confirmed receiving your ${amount} FCFA settlement. You have now left the group.`
+        : fr
+          ? `Le caissier de « ${group} » a confirmé vous avoir remboursé ${amount} FCFA.`
+          : `The cashier of "${group}" confirmed refunding you ${amount} FCFA.`,
+    );
+    return { memberId: member.id, direction, amount: total };
   }
 
   async assertIsAdmin(groupId: string, userId: string) {

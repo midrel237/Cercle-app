@@ -60,9 +60,16 @@ export class StatementsService {
       LOAN_DISBURSEMENT: 'Pret accorde',
       LOAN_REPAYMENT: 'Remboursement',
       MEMBER_EXIT_SETTLEMENT: 'Reglement sortie',
+      MEMBER_EXIT_REFUND: 'Remboursement sortie',
       EVENT_PAYOUT: 'Versement cagnotte',
     };
 
+    const PAID_OUT_TYPES = new Set([
+      'ROTATION_PAYOUT',
+      'EVENT_PAYOUT',
+      'LOAN_DISBURSEMENT',
+      'MEMBER_EXIT_REFUND',
+    ]);
     let totalCollected = 0;
     let totalPaidOut = 0;
     for (const tx of transactions) {
@@ -73,7 +80,10 @@ export class StatementsService {
         text: `${fmtDate(tx.createdAt)}  ${name}${type}${amount}`,
         size: 9,
       });
-      if (tx.type === 'ROTATION_PAYOUT' || tx.type === 'EVENT_PAYOUT') {
+      // Une déduction d'arrérages n'est pas un mouvement d'argent : elle
+      // réduit seulement un versement déjà compté.
+      if (tx.type === 'ARREARS_DEDUCTION') continue;
+      if (PAID_OUT_TYPES.has(tx.type)) {
         totalPaidOut += Number(tx.amountXaf);
       } else {
         totalCollected += Number(tx.amountXaf);
@@ -87,7 +97,7 @@ export class StatementsService {
       bold: true,
     });
     lines.push({
-      text: `Total verse (tours + cagnottes) : ${fmtAmount(totalPaidOut)} XAF`,
+      text: `Total verse (tours, cagnottes, prets, remboursements) : ${fmtAmount(totalPaidOut)} XAF`,
       size: 10,
     });
     lines.push({

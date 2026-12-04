@@ -242,7 +242,7 @@ describe('RotationService', () => {
           update: jest.fn(),
           updateMany: jest.fn(),
         },
-        groupMember: { count: jest.fn().mockResolvedValue(4) },
+        groupMember: { count: jest.fn().mockResolvedValue(4), updateMany: jest.fn() },
       };
     }
 

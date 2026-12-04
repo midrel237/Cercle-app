@@ -189,6 +189,10 @@ enum GroupMemberJoinStatus {
 enum GroupMemberExitStatus {
   NONE
   REQUESTED
+  /// Sortie approuvée d'un membre ayant déjà reçu son tour : il reste
+  /// membre (sans plus cotiser aux cycles) jusqu'à ce que le caissier
+  /// confirme avoir reçu son règlement (MEMBER_EXIT_SETTLEMENT).
+  SETTLEMENT_PENDING
   APPROVED
   REJECTED
 }
@@ -357,9 +361,13 @@ enum TransactionType {
   /// Déduction appliquée sur le versement de tour d'un membre au titre
   /// d'un retard de cotisation accumulé (cf. GroupMember.outstandingDebt).
   ARREARS_DEDUCTION
-  /// Remboursement dû par un membre qui quitte volontairement le groupe
-  /// après avoir déjà reçu son tour de rotation (cf. GroupMember.exitStatus).
+  /// Règlement dû AU GROUPE par un membre qui quitte le groupe après avoir
+  /// déjà reçu son tour : ses retards + une cotisation par cycle restant
+  /// (cf. GroupMember.exitStatus). Débit pour le membre.
   MEMBER_EXIT_SETTLEMENT
+  /// Remboursement DU GROUPE au membre qui part avant son tour : ses
+  /// cotisations déjà versées. Crédit pour le membre.
+  MEMBER_EXIT_REFUND
 }
 
 enum TransactionStatus {
