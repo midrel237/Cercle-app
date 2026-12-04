@@ -283,22 +283,28 @@ déjà été posé.
 
 ---
 
-## Étape 6 — Notifications push réelles
+## Étape 6 — Notifications push réelles — FAIT (code)
 
 Indépendant du reste, à faire quand les identifiants de prod seront
 disponibles (cf. README, "Étapes suivantes" #2).
 
-- [ ] **6.1** Stocker le token Expo Push côté `User` (migration Prisma :
-  `pushToken String?`) ; endpoint mobile pour l'enregistrer après la
-  permission accordée (`notification-permission.tsx`).
+- [x] **6.1** `User.pushToken` (migration) ; `PUT /notifications/push-token`
+  (jeton validé, retiré d'un autre compte qui l'aurait déjà) et
+  `DELETE /notifications/push-token` (déconnexion). Mobile
+  (`src/services/push.ts`) : jeton enregistré après la permission
+  (écran 19), à la connexion et au lancement si la permission est déjà
+  accordée ; effacé à la déconnexion.
+- [x] **6.2** `NotificationsService.dispatch` : push via l'API Expo
+  (`ExpoPushClient`, sans dépendance), jeton expiré effacé, **secours
+  SMS** si pas de jeton ou échec (désactivable :
+  `NOTIFICATIONS_SMS_FALLBACK=false`). Ne lève jamais.
+- [x] **6.3** Tests dans `notifications.dispatch.spec.ts`.
 
-- [ ] **6.2** Implémenter `NotificationsService.dispatch`
-  (`notifications.service.ts:113`) : appel à l'API Expo Push ; fallback
-  SMS via `SmsService` existant si l'envoi push échoue ou si le token est
-  absent.
-
-- [ ] **6.3** Test : `dispatch` appelle le bon provider selon la présence
-  du token ; échec push → fallback SMS appelé.
+**Reste à faire pour la prod (hors code)** : lier le projet à EAS
+(`eas init`, qui renseigne `extra.eas.projectId` — sans lui l'app ne
+demande pas de jeton) et déposer les identifiants FCM / APNs sur EAS.
+Au passage : la déconnexion purge désormais le jeton d'accès stocké
+(elle ne le faisait pas : la session était restaurée au lancement).
 
 ---
 
@@ -341,7 +347,7 @@ disponibles (cf. README, "Étapes suivantes" #2).
 | 3 | Dette & déduction d'arrérages | — | Fait |
 | 4 | Versement de cagnotte événement | — | Fait |
 | 5 | Sortie de groupe avec dette | — | Fait |
-| 6 | Notifications push | Identifiants prod Expo | À faire |
+| 6 | Notifications push | `eas init` + identifiants FCM/APNs (config) | Fait (code) |
 | 7 | Finitions mineures | — | À faire |
 
 Mettre à jour ce tableau (et cocher les cases ci-dessus) à chaque PR
