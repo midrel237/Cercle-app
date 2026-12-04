@@ -19,8 +19,8 @@ export class TransactionsController {
   }
 
   @Get('group/:groupId')
-  groupHistory(@Param('groupId') groupId: string) {
-    return this.transactionsService.historyForGroup(groupId);
+  groupHistory(@CurrentUser() user: JwtPayload, @Param('groupId') groupId: string) {
+    return this.transactionsService.historyForGroup(groupId, user.sub);
   }
 
   /** Ecran 68 - detail d'une de SES transactions (vue securisee). */

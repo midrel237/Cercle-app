@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Logger, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -10,6 +10,8 @@ import { PrepareContributionDto } from './dto/prepare-contribution.dto';
 
 @Controller('payments')
 export class PaymentsController {
+  private readonly logger = new Logger(PaymentsController.name);
+
   constructor(private readonly paymentsService: PaymentsService) {}
 
   @UseGuards(JwtAuthGuard)
@@ -70,8 +72,12 @@ export class PaymentsController {
         externalReference: payload.payment_token,
         status: confirmed ? 'confirmed' : 'failed',
       });
-    } catch {
-      // CinetPay exige un acquittement 200 ; on log l'erreur côté service.
+    } catch (err) {
+      // CinetPay exige un acquittement 200 même en cas d'échec : le log est
+      // le seul signal d'une signature invalide (tentative d'usurpation).
+      this.logger.warn(
+        `Webhook CinetPay rejeté (transaction ${payload.transaction_id}) : ${(err as Error).message}`,
+      );
       return { received: true };
     }
   }

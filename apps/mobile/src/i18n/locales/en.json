@@ -138,7 +138,6 @@
       "title": "Confirm your code",
       "subtitle": "Enter the same 4-digit code again.",
       "mismatchError": "Codes don't match. Going back…",
-      "missingPhoneError": "Phone number not found. Please verify your phone again.",
       "serverError": "Couldn't save the code right now. Please try again."
     },
     "biometric": {

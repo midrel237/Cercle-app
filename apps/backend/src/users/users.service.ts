@@ -5,12 +5,6 @@ import { PrismaService } from '../database/prisma.service';
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(id: string) {
-    const user = await this.prisma.user.findUnique({ where: { id } });
-    if (!user) throw new NotFoundException('Utilisateur introuvable.');
-    return user;
-  }
-
   /**
    * Ecran 72 - Profil & fiabilite : nom, KYC verifie, numero, score de
    * fiabilite, moyens de paiement et compte de groupes actifs. Toutes les
@@ -56,6 +50,7 @@ export class UsersService {
   }
 
   async updateProfile(userId: string, data: { fullName?: string; language?: 'FR' | 'EN' }) {
-    return this.prisma.user.update({ where: { id: userId }, data });
+    await this.prisma.user.update({ where: { id: userId }, data });
+    return this.findProfile(userId);
   }
 }

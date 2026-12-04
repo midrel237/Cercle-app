@@ -15,7 +15,7 @@ export class NotificationsController {
   }
 
   @Patch(':id/read')
-  markRead(@Param('id') id: string) {
-    return this.notificationsService.markRead(id);
+  markRead(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.notificationsService.markRead(id, user.sub);
   }
 }

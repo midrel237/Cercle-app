@@ -1,9 +1,6 @@
-import { IsIn, IsISO31661Alpha2, IsOptional, IsPhoneNumber, IsString } from 'class-validator';
+import { IsIn, IsISO31661Alpha2, IsOptional, IsString } from 'class-validator';
 
 export class RegisterDto {
-  @IsPhoneNumber()
-  phoneNumber!: string;
-
   @IsString()
   fullName!: string;
 

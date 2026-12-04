@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { GroupMember, LoanVote } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { assertActiveMember } from '../common/membership';
 import { RequestLoanDto } from './dto/request-loan.dto';
 
 @Injectable()
@@ -222,7 +223,8 @@ export class LoansService {
     });
   }
 
-  async findForGroup(groupId: string) {
+  async findForGroup(groupId: string, requesterId: string) {
+    await assertActiveMember(this.prisma, groupId, requesterId);
     return this.prisma.loan.findMany({
       where: { groupId },
       include: {
@@ -234,7 +236,7 @@ export class LoansService {
   }
 
   /** Écran 59 — détail du vote : demande, votes par membre, majorité requise. */
-  async findOne(id: string) {
+  async findOne(id: string, requesterId: string) {
     const loan = await this.prisma.loan.findUnique({
       where: { id },
       include: {
@@ -245,6 +247,10 @@ export class LoansService {
       },
     });
     if (!loan) throw new NotFoundException('Prêt introuvable.');
+    // L'emprunteur garde l'accès à son prêt même après avoir quitté le groupe.
+    if (loan.borrowerId !== requesterId) {
+      await assertActiveMember(this.prisma, loan.groupId, requesterId);
+    }
 
     const activeMembers = await this.prisma.groupMember.count({
       where: { groupId: loan.groupId, isActive: true },

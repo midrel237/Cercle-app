@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
 
@@ -34,8 +34,13 @@ export class NotificationsService {
     });
   }
 
-  async markRead(id: string) {
-    return this.prisma.notification.update({ where: { id }, data: { isRead: true } });
+  async markRead(id: string, userId: string) {
+    const { count } = await this.prisma.notification.updateMany({
+      where: { id, userId },
+      data: { isRead: true },
+    });
+    if (count === 0) throw new NotFoundException('Notification introuvable.');
+    return this.prisma.notification.findUnique({ where: { id } });
   }
 
   /**

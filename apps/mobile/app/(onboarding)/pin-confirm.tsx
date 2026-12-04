@@ -4,15 +4,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { KycProgressHeader } from '../../src/components/KycProgressHeader';
 import { authApi } from '../../src/services/endpoints/auth';
-import { useAuthStore } from '../../src/store/auth.store';
 import { colors, fonts, radii, spacing } from '../../src/theme';
 
 const PIN_LENGTH = 4;
 
 // Écran 17 — Confirmation du code PIN.
 // Ressaisie du code défini à l'écran 16 : si les deux correspondent, le
-// PIN est envoyé au backend via POST /auth/pin/create (phoneNumber mémorisé
-// dans useAuthStore depuis la vérification OTP, + pin). Le backend le
+// PIN est envoyé au backend via POST /auth/pin/create (le compte ciblé est
+// celui du JWT obtenu à la vérification OTP). Le backend le
 // hash (bcrypt) dans user.pinHash — la session JWT déjà ouverte reste
 // valide, aucun renouvellement de token n'est nécessaire. En cas de
 // non-correspondance : retour à l'écran 16 pour recommencer la saisie.
@@ -23,7 +22,6 @@ const PIN_LENGTH = 4;
 export default function PinConfirmScreen() {
   const { t } = useTranslation();
   const { pin: firstPin } = useLocalSearchParams<{ pin?: string }>();
-  const phoneNumber = useAuthStore((s) => s.phoneNumber);
   const inputRef = useRef<TextInput>(null);
   const [pin, setPin] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -51,14 +49,10 @@ export default function PinConfirmScreen() {
       setTimeout(() => router.replace('/(onboarding)/create-pin'), 1200);
       return;
     }
-    if (!phoneNumber) {
-      setError(t('onboarding.pinConfirm.missingPhoneError'));
-      return;
-    }
     setError(null);
     setIsSubmitting(true);
     try {
-      await authApi.createPin(phoneNumber, value);
+      await authApi.createPin(value);
       router.replace('/(onboarding)/biometric-setup');
     } catch {
       setError(t('onboarding.pinConfirm.serverError'));

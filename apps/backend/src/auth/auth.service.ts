@@ -19,6 +19,14 @@ const OTP_TTL_MINUTES = 5;
 const OTP_MAX_ATTEMPTS = 5;
 const PIN_SALT_ROUNDS = 10;
 
+const AUTH_USER_SELECT = {
+  id: true,
+  phoneNumber: true,
+  fullName: true,
+  kycStatus: true,
+  language: true,
+} as const;
+
 /**
  * Gere l'inscription progressive (telephone + OTP d'abord, profil et PIN
  * completes ensuite), la connexion, et l'emission des jetons JWT.
@@ -138,36 +146,33 @@ export class AuthService {
    * explicite si un ecran dedie est ajoute plus tard ; ne rejette plus le
    * numero comme "deja existant" tant que le profil n'est pas complet.
    */
-  async register(dto: RegisterDto) {
-    const existing = await this.prisma.user.findUnique({
-      where: { phoneNumber: dto.phoneNumber },
+  /** Le compte existe déjà (créé par verifyOtp) : on complète celui du jeton. */
+  async register(userId: string, dto: RegisterDto) {
+    const existing = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) throw new UnauthorizedException('Compte introuvable.');
+    if (existing.fullName) {
+      throw new BadRequestException('Le profil de ce compte est deja complete.');
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        fullName: dto.fullName,
+        language: dto.language.toUpperCase() as 'FR' | 'EN',
+        countryOfResidence: dto.countryOfResidence,
+        preferredCurrency: dto.preferredCurrency,
+      },
+      select: AUTH_USER_SELECT,
     });
-    if (existing?.fullName) {
-      throw new UnauthorizedException('Un compte existe deja pour ce numero.');
-    }
-
-    const data = {
-      fullName: dto.fullName,
-      language: dto.language.toUpperCase() as 'FR' | 'EN',
-      countryOfResidence: dto.countryOfResidence,
-      preferredCurrency: dto.preferredCurrency,
-    };
-
-    if (existing) {
-      return this.prisma.user.update({ where: { id: existing.id }, data });
-    }
-    return this.prisma.user.create({ data: { phoneNumber: dto.phoneNumber, ...data } });
   }
 
-  async createPin(dto: CreatePinDto) {
-    const user = await this.prisma.user.findUnique({ where: { phoneNumber: dto.phoneNumber } });
-    if (!user) {
-      throw new BadRequestException('Aucun compte pour ce numero. Verifiez votre telephone d\'abord.');
-    }
+  /** Le compte ciblé est celui du jeton (OTP vérifié), jamais un numéro fourni. */
+  async createPin(userId: string, dto: CreatePinDto) {
     const pinHash = await this.hashPin(dto.pin);
     return this.prisma.user.update({
-      where: { id: user.id },
+      where: { id: userId },
       data: { pinHash },
+      select: AUTH_USER_SELECT,
     });
   }
 
@@ -178,7 +183,17 @@ export class AuthService {
     if (!user || !user.pinHash || !(await this.verifyPin(dto.pin, user.pinHash))) {
       throw new UnauthorizedException('Numero ou code PIN invalide.');
     }
-    return this.issueTokens(user.id, user.phoneNumber);
+    const tokens = await this.issueTokens(user.id, user.phoneNumber);
+    return {
+      ...tokens,
+      user: {
+        id: user.id,
+        phoneNumber: user.phoneNumber,
+        fullName: user.fullName,
+        kycStatus: user.kycStatus,
+        language: user.language,
+      },
+    };
   }
 
   private async issueTokens(userId: string, phoneNumber: string) {

@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-jwt';
 import type { Request } from 'express';
 import { JwtPayload } from './jwt.strategy';
+import { requireEnv } from '../../common/require-env';
 
 /**
  * Variante "jwt-query" de la strategie JWT : extrait le token du query
@@ -19,7 +20,7 @@ export class JwtQueryStrategy extends PassportStrategy(Strategy, 'jwt-query') {
     super({
       jwtFromRequest: (req: Request) => (req.query.token as string | undefined) ?? '',
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_ACCESS_SECRET ?? 'change-me-access',
+      secretOrKey: requireEnv('JWT_ACCESS_SECRET'),
     });
   }
 

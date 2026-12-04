@@ -31,14 +31,14 @@ export class LoansController {
 
   /** Prêts d'un groupe (votes inclus — écran 59 pour les validateurs). */
   @Get('group/:groupId')
-  findForGroup(@Param('groupId') groupId: string) {
-    return this.loansService.findForGroup(groupId);
+  findForGroup(@CurrentUser() user: JwtPayload, @Param('groupId') groupId: string) {
+    return this.loansService.findForGroup(groupId, user.sub);
   }
 
   /** Détail d'un prêt (écrans 59/60/61/64). */
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.loansService.findOne(id);
+  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.loansService.findOne(id, user.sub);
   }
 
   /** Écran 63 — signature du contrat par l'emprunteur. */

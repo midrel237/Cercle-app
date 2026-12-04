@@ -30,8 +30,8 @@ export class GroupsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.groupsService.findOne(id);
+  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.groupsService.findOne(id, user.sub);
   }
 
   // Aperçu public minimal d'un groupe par code d'invitation — écran 27.

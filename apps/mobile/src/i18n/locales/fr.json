@@ -138,7 +138,6 @@
       "title": "Confirmez votre code",
       "subtitle": "Saisissez à nouveau le même code à 4 chiffres.",
       "mismatchError": "Les codes ne correspondent pas. Retour à la saisie…",
-      "missingPhoneError": "Numéro introuvable. Veuillez vérifier votre téléphone à nouveau.",
       "serverError": "Impossible d'enregistrer le code pour l'instant. Réessayez."
     },
     "biometric": {
