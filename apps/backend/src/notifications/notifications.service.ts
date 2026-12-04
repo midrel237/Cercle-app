@@ -1,6 +1,8 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
+import { SmsService } from '../common/sms/sms.service';
+import { ExpoPushClient } from './expo-push.client';
 
 /**
  * Envoi de notifications push (Expo Notifications) + SMS de secours,
@@ -17,7 +19,30 @@ import { PrismaService } from '../database/prisma.service';
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly push: ExpoPushClient,
+    private readonly sms: SmsService,
+  ) {}
+
+  /**
+   * Enregistre le jeton de l'appareil. Un appareil n'appartient qu'à un
+   * compte : le jeton est retiré d'un éventuel autre compte (changement
+   * d'utilisateur sur le même téléphone).
+   */
+  async registerPushToken(userId: string, token: string) {
+    await this.prisma.$transaction([
+      this.prisma.user.updateMany({
+        where: { pushToken: token, id: { not: userId } },
+        data: { pushToken: null },
+      }),
+      this.prisma.user.update({ where: { id: userId }, data: { pushToken: token } }),
+    ]);
+  }
+
+  async clearPushToken(userId: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { pushToken: null } });
+  }
 
   async create(userId: string, type: string, title: string, body: string) {
     const notification = await this.prisma.notification.create({
@@ -115,8 +140,38 @@ export class NotificationsService {
     }
   }
 
-  private async dispatch(userId: string, title: string, body: string) {
-    // TODO: envoyer via Expo Push Notifications (token stocké côté user)
-    // et, en secours, via la passerelle SMS locale si le push échoue.
+  /**
+   * Envoi hors application : push Expo si l'appareil a un jeton, sinon (ou
+   * en cas d'échec) SMS de secours — désactivable par
+   * NOTIFICATIONS_SMS_FALLBACK=false (coût des SMS). Un jeton expiré
+   * (DeviceNotRegistered) est effacé. Ne lève jamais : la notification
+   * in-app est déjà enregistrée et le flux métier ne doit pas échouer.
+   */
+  async dispatch(userId: string, title: string, body: string) {
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { pushToken: true, phoneNumber: true },
+      });
+      if (!user) return;
+
+      if (user.pushToken) {
+        const result = await this.push.send(user.pushToken, title, body);
+        if (result === 'sent') return;
+        if (result === 'device-not-registered') {
+          await this.prisma.user.updateMany({
+            where: { id: userId, pushToken: user.pushToken },
+            data: { pushToken: null },
+          });
+        }
+      }
+
+      if (process.env.NOTIFICATIONS_SMS_FALLBACK === 'false') return;
+      // Les marqueurs techniques ([cycle:...]) n'ont rien à faire dans un SMS.
+      const text = `${title} — ${body}`.replace(/\s*\[[a-z]+:[^\]]+\]/g, '');
+      await this.sms.send({ to: user.phoneNumber, body: `Cercle : ${text}` });
+    } catch (error) {
+      this.logger.warn(`Envoi de la notification impossible : ${(error as Error).message}`);
+    }
   }
 }
