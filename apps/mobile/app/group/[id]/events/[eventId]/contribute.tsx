@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../../../../src/components/AppButton';
 import { FadeIn, PopIn, CountUp, GlowPulse } from '../../../../../src/components/motion';
 import { eventsApi, GroupEventType, GroupEventDto } from '../../../../../src/services/endpoints/events';
-import { paymentsApi, MobileMoneyProvider } from '../../../../../src/services/endpoints/payments';
 import { useAuthStore } from '../../../../../src/store/auth.store';
 import { colors, fonts, radii, spacing } from '../../../../../src/theme';
 
@@ -37,7 +36,6 @@ export default function EventContributeScreen() {
   const [event, setEvent] = useState<GroupEventDto | null>(null);
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(true);
-  const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
 
@@ -109,36 +107,13 @@ export default function EventContributeScreen() {
   // waitingMembers n'est présent que sur le détail (getOne) — fallback [].
   const waitingMembers = event?.waitingMembers ?? [];
 
-  const handleContribute = async () => {
-    if (!id || !eventId || !valid || paying) return;
-    setPaying(true);
-    setError(null);
-    try {
-      const provider: MobileMoneyProvider = 'MTN_MOMO';
-      const { data: transaction } = await paymentsApi.prepareContribution(
-        id,
-        provider,
-        eventId,
-        amountNum,
-      );
-      if (!transaction?.id) throw new Error('no transaction');
-
-      await paymentsApi.initiate(transaction.id, provider, Number(transaction.amount));
-
-      router.replace({
-        pathname: '/payment/processing',
-        params: {
-          transactionId: transaction.id,
-          amount: String(Number(transaction.amount)),
-          provider,
-          groupId: id,
-          eventId,
-        },
-      });
-    } catch {
-      setError(t('eventsScreen.contributeError'));
-      setPaying(false);
-    }
+  // Point 7.6 : on paie le caissier puis on déclare le paiement.
+  const handleContribute = () => {
+    if (!id || !eventId || !valid) return;
+    router.push({
+      pathname: '/payment/declare',
+      params: { kind: 'event', groupId: id, eventId, amount: String(amountNum) },
+    });
   };
 
   return (
@@ -242,13 +217,9 @@ export default function EventContributeScreen() {
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         {!isClosed && !alreadyContributed && !isBeneficiary ? (
           <AppButton
-            label={
-              paying
-                ? t('eventsScreen.paying')
-                : t('eventsScreen.contributeButton', { amount: amountNum.toLocaleString('fr-FR') })
-            }
+            label={t('eventsScreen.contributeButton', { amount: amountNum.toLocaleString('fr-FR') })}
             onPress={handleContribute}
-            disabled={!valid || paying}
+            disabled={!valid}
           />
         ) : null}
         {event?.canConfirmPayout && event.collectedAmount > 0 ? (

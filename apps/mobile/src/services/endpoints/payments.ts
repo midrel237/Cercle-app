@@ -47,6 +47,29 @@ export interface InitiateResultDto {
   message?: string;
 }
 
+/** Compte de dépôt du caissier, sur lequel les membres paient (point 7.6). */
+export interface CashierAccountDto {
+  cashierName: string | null;
+  depositAccount: { provider: MobileMoneyProvider | null; phoneNumber: string } | null;
+}
+
+/** Paiement déclaré (IN) ou versement à faire (OUT), en attente du caissier. */
+export interface PendingPaymentDto {
+  transactionId: string;
+  type: 'CONTRIBUTION' | 'EVENT_CONTRIBUTION' | 'LOAN_REPAYMENT' | 'ARREARS_PAYMENT' | 'LOAN_DISBURSEMENT';
+  direction: 'IN' | 'OUT';
+  userId: string;
+  fullName: string | null;
+  amount: number;
+  cycleNumber: number | null;
+  declaredAt: string;
+}
+
+export interface PendingPaymentsDto {
+  canConfirm: boolean;
+  items: PendingPaymentDto[];
+}
+
 export const paymentsApi = {
   /**
    * Prépare la cotisation (écran 31→32) : crée la transaction PENDING
@@ -85,6 +108,18 @@ export const paymentsApi = {
 
   /** Ajoute un moyen de paiement (écran 35-37). */
   addMethod: (data: unknown) => apiClient.post<PaymentMethodDto>('/payments/methods', data),
+
+  /** Compte de dépôt du caissier du groupe. */
+  getCashierAccount: (groupId: string) =>
+    apiClient.get<CashierAccountDto>(`/payments/group/${groupId}/cashier-account`),
+
+  /** Paiements déclarés / versements à faire, en attente du caissier. */
+  listPending: (groupId: string) =>
+    apiClient.get<PendingPaymentsDto>(`/payments/group/${groupId}/pending`),
+
+  /** Le caissier confirme (done) ou rejette un paiement déclaré. */
+  decide: (groupId: string, transactionId: string, done: boolean) =>
+    apiClient.post(`/payments/group/${groupId}/pending/${transactionId}/decision`, { done }),
 
   /** Statut d'une transaction du ledger (écran 33 : polling jusqu'à confirmation). */
   getTransaction: (id: string) =>

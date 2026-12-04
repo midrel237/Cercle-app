@@ -1,18 +1,15 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../../src/components/AppButton';
-import { loansApi } from '../../../src/services/endpoints/loans';
-import { paymentsApi, MobileMoneyProvider } from '../../../src/services/endpoints/payments';
 import { colors, fonts, radii, spacing } from '../../../src/theme';
 
 /**
- * Écran 65 — Rembourser une échéance : montant, échéance concernée, moyen
- * de paiement (MTN MoMo par défaut). POST /loans/:id/repay crée la
- * transaction LOAN_REPAYMENT PENDING puis initiate → écran 33 (polling),
- * → confirmation webhook → échéance PAID (écran 66).
+ * Écran 65 — Rembourser une échéance : montant et échéance concernée. Le
+ * paiement se fait au caissier puis se déclare (écran payment/declare) ;
+ * l'échéance passe PAID quand le caissier confirme la réception.
  */
 export default function LoanRepayScreen() {
   const { t } = useTranslation();
@@ -23,38 +20,16 @@ export default function LoanRepayScreen() {
     amount: string;
   }>();
 
-  const [paying, setPaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const amountNum = Number(amount ?? 0);
 
-  const handleRepay = async () => {
-    if (!id || !installment || paying) return;
-    setPaying(true);
-    setError(null);
-    try {
-      // 1. Transaction LOAN_REPAYMENT PENDING (montant de l'échéance).
-      const { data: transaction } = await loansApi.prepareRepayment(id, Number(installment));
-      if (!transaction?.id) throw new Error('no transaction');
-
-      // 2. Collecte Mobile Money → écran 33 (polling webhook).
-      const provider: MobileMoneyProvider = 'MTN_MOMO';
-      await paymentsApi.initiate(transaction.id, provider, amountNum);
-
-      router.replace({
-        pathname: '/payment/processing',
-        params: {
-          transactionId: transaction.id,
-          amount: String(amountNum),
-          provider,
-          groupId: transaction.groupId ?? '',
-          loanId: id,
-        },
-      });
-    } catch {
-      setError(t('loansScreen.repayError'));
-      setPaying(false);
-    }
+  // Point 7.6 : l'emprunteur paie le caissier puis déclare le paiement.
+  const handleRepay = () => {
+    if (!id || !installment) return;
+    router.push({
+      pathname: '/payment/declare',
+      params: { kind: 'loan', loanId: id, installment, amount: String(amountNum) },
+    });
   };
 
   return (
@@ -80,17 +55,12 @@ export default function LoanRepayScreen() {
           </View>
         </View>
 
-        {paying ? (
-          <ActivityIndicator size="large" color={colors.goldDark} style={styles.spinner} />
-        ) : null}
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
       </View>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <AppButton
           label={t('loansScreen.repayConfirmButton', { amount: amountNum.toLocaleString('fr-FR') })}
           onPress={handleRepay}
-          disabled={paying}
         />
       </View>
     </View>
@@ -115,7 +85,5 @@ const styles = StyleSheet.create({
   cardRowBorder: { borderTopWidth: 1, borderTopColor: colors.sand },
   cardLabel: { fontFamily: fonts.inter.regular, fontSize: 12.5, color: colors.inkSoft },
   cardValue: { fontFamily: fonts.mono.medium, fontSize: 12.5, color: colors.navyDark },
-  spinner: { marginTop: spacing.md },
-  errorText: { fontFamily: fonts.inter.medium, fontSize: 11.5, color: colors.danger, marginTop: spacing.sm, textAlign: 'center' },
   footer: { paddingHorizontal: spacing.md + 2 },
 });

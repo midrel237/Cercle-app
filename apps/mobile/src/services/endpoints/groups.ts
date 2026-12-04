@@ -229,19 +229,6 @@ export interface DebtSummaryDto {
   depositAccount: { provider: 'MTN_MOMO' | 'ORANGE_MONEY' | null; phoneNumber: string } | null;
 }
 
-export interface DebtPaymentItemDto {
-  transactionId: string;
-  userId: string;
-  fullName: string | null;
-  amount: number;
-  declaredAt: string;
-}
-
-export interface DebtPaymentsDto {
-  canConfirm: boolean;
-  items: DebtPaymentItemDto[];
-}
-
 /** Écran 52 — miroir exact de listExitRequests. */
 export interface ExitRequestRowDto {
   memberId: string;
@@ -364,14 +351,6 @@ export const groupsApi = {
   /** Je déclare avoir payé ma dette au caissier (défaut : toute la dette). */
   declareDebtPayment: (groupId: string, amount?: number) =>
     apiClient.post(`/groups/${groupId}/debt/payments`, amount !== undefined ? { amount } : {}),
-
-  /** Paiements de dette déclarés, en attente du caissier. */
-  listDebtPayments: (groupId: string) =>
-    apiClient.get<DebtPaymentsDto>(`/groups/${groupId}/debt/payments`),
-
-  /** Le caissier confirme (received) ou rejette un paiement de dette. */
-  decideDebtPayment: (groupId: string, transactionId: string, received: boolean) =>
-    apiClient.post(`/groups/${groupId}/debt/payments/${transactionId}/decision`, { received }),
 
   /** Règlements / remboursements de sortie en attente du caissier. */
   listExitSettlements: (groupId: string) =>
