@@ -736,7 +736,8 @@
     "statementEmpty": "Aucune transaction confirmée pour ce groupe.",
     "statementTotal": "Total tracé",
     "shareButton": "Partager",
-    "downloadPdfButton": "Télécharger le PDF"
+    "downloadPdfButton": "Télécharger le PDF",
+    "confirmedByCashier": "Confirmé par le caissier"
   },
   "notificationsScreen": {
     "title": "Notifications",

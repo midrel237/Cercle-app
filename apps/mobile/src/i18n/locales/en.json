@@ -736,7 +736,8 @@
     "statementEmpty": "No confirmed transaction for this group.",
     "statementTotal": "Total traced",
     "shareButton": "Share",
-    "downloadPdfButton": "Download the PDF"
+    "downloadPdfButton": "Download the PDF",
+    "confirmedByCashier": "Confirmed by the cashier"
   },
   "notificationsScreen": {
     "title": "Notifications",
