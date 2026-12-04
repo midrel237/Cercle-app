@@ -92,4 +92,62 @@ describe('LoansService', () => {
       await expect(service.vote('l1', 'u1', true)).rejects.toThrow('propre demande');
     });
   });
+  describe('remboursements', () => {
+    const ledger = () => prisma.ledgerTransaction as { create: jest.Mock; findFirst: jest.Mock; findUnique?: jest.Mock };
+    const installments = () => prisma.loanRepaymentSchedule as {
+      findFirst: jest.Mock; update: jest.Mock; count: jest.Mock;
+    };
+
+    function activeLoan(paidUpTo: number) {
+      return {
+        id: 'loan-B', groupId: 'g2', borrowerId: 'u1', status: 'ACTIVE',
+        repaymentSchedule: [1, 2, 3].map((n) => ({
+          installmentNumber: n, amount: 10000, status: n <= paidUpTo ? 'PAID' : 'PENDING',
+        })),
+      };
+    }
+
+    it('rattache le remboursement au prêt (relatedLoanId)', async () => {
+      (prisma.loan as { findUnique: jest.Mock }).findUnique.mockResolvedValue(activeLoan(0));
+      ledger().findFirst.mockResolvedValue(null);
+      await service.prepareRepayment('loan-B', 'u1', 1);
+      expect(ledger().create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ type: 'LOAN_REPAYMENT', relatedLoanId: 'loan-B' }) as unknown,
+      });
+    });
+
+    it('impose l’ordre des échéances', async () => {
+      (prisma.loan as { findUnique: jest.Mock }).findUnique.mockResolvedValue(activeLoan(0));
+      await expect(service.prepareRepayment('loan-B', 'u1', 2)).rejects.toThrow('dans l’ordre');
+    });
+
+    it('ne bloque pas un prêt à cause d’un remboursement en cours sur un autre prêt', async () => {
+      (prisma.loan as { findUnique: jest.Mock }).findUnique.mockResolvedValue(activeLoan(1));
+      ledger().findFirst.mockResolvedValue(null);
+      await service.prepareRepayment('loan-B', 'u1', 2);
+      expect(ledger().findFirst).toHaveBeenCalledWith({
+        where: expect.objectContaining({ relatedLoanId: 'loan-B' }) as unknown,
+      });
+    });
+
+    it('solde l’échéance du prêt rattaché, pas celle d’un autre prêt de l’emprunteur', async () => {
+      prisma.ledgerTransaction = {
+        ...ledger(),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'tx-B', type: 'LOAN_REPAYMENT', userId: 'u1', relatedLoanId: 'loan-B',
+        }),
+      };
+      installments().findFirst.mockResolvedValue({ id: 'sched-B1', loanId: 'loan-B' });
+      installments().count.mockResolvedValue(2);
+
+      await service.confirmRepayment('tx-B');
+
+      expect(installments().findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { loanId: 'loan-B', status: { in: ['PENDING', 'LATE'] } } }),
+      );
+      expect(installments().update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'sched-B1' } }),
+      );
+    });
+  });
 });
