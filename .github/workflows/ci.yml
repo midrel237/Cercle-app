@@ -58,6 +58,14 @@ jobs:
       - name: Build
         run: npm run build --if-present
 
+      # Les tests unitaires ne voient pas les erreurs d'injection Nest :
+      # on démarre réellement l'API sur la base éphémère.
+      - name: Démarrage de l'API
+        run: |
+          PORT=3999 JWT_ACCESS_SECRET=ci JWT_REFRESH_SECRET=ci timeout 30 node dist/main > boot.log 2>&1 || true
+          cat boot.log
+          grep -q "successfully started" boot.log
+
       - name: Unit tests
         run: npm test --if-present -- --ci
 
