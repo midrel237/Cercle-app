@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../../src/components/AppButton';
 import { FadeIn, Stagger, CountUp, GlowPulse } from '../../../src/components/motion';
-import { groupsApi } from '../../../src/services/endpoints/groups';
+import { CyclePayoutReadinessDto, groupsApi } from '../../../src/services/endpoints/groups';
 import { eventsApi, GroupEventType } from '../../../src/services/endpoints/events';
 import { useAuthStore } from '../../../src/store/auth.store';
 import { colors, fonts, radii, spacing } from '../../../src/theme';
@@ -29,6 +29,7 @@ interface CycleStatusResponse {
   } | null;
   contributionAmount: string;
   members: CycleStatusMember[];
+  payout?: CyclePayoutReadinessDto;
 }
 
 interface GroupInfo {
@@ -81,6 +82,7 @@ export default function GroupDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [payingOut, setPayingOut] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -113,6 +115,40 @@ export default function GroupDetailScreen() {
   const daysLeft = status?.cycle
     ? Math.max(0, Math.ceil((new Date(status.cycle.dueDate).getTime() - Date.now()) / 86400000))
     : null;
+
+  const payout = status?.payout;
+  const beneficiaryName = beneficiary?.fullName ?? t('groupDetail.unnamed');
+
+  const submitPayout = async () => {
+    if (!id || !status?.cycle || !payout) return;
+    setPayingOut(true);
+    try {
+      const { data } = await groupsApi.confirmPayout(id, status.cycle.id);
+      router.replace({
+        pathname: '/group/[id]/cycle-completed',
+        params: {
+          id,
+          name: data.groupName,
+          cycle: String(data.cycleNumber),
+          distributed: String(data.paidOutAmount),
+        },
+      });
+    } catch {
+      setError(t('groupDetail.confirmPayoutError'));
+      setPayingOut(false);
+      load();
+    }
+  };
+
+  const confirmPayout = () =>
+    Alert.alert(
+      t('groupDetail.confirmPayoutAlertTitle'),
+      t('groupDetail.confirmPayoutAlertBody', { name: beneficiaryName }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('groupDetail.confirmPayoutAction'), onPress: submitPayout },
+      ],
+    );
 
   const statusDot = (s: CycleStatusMember['contributionStatus']) =>
     s === 'PAID' ? colors.success : s === 'LATE' ? colors.danger : colors.gold;
@@ -176,6 +212,14 @@ export default function GroupDetailScreen() {
                 suffix=" FCFA"
                 style={styles.potAmount}
               />
+              {payout ? (
+                <Text style={styles.beneficiaryLine}>
+                  {t('groupDetail.collectedLine', {
+                    collected: payout.collectedAmount.toLocaleString('fr-FR'),
+                    expected: Number(status.cycle.expectedAmount ?? 0).toLocaleString('fr-FR'),
+                  })}
+                </Text>
+              ) : null}
               {beneficiary ? (
                 <Text style={styles.beneficiaryLine}>
                   {t('groupDetail.beneficiary')}: {beneficiary.fullName ?? t('groupDetail.unnamed')}
@@ -184,6 +228,27 @@ export default function GroupDetailScreen() {
               ) : null}
             </View>
           </GlowPulse>
+        ) : null}
+
+        {/* Versement du tour (Option A) : visible du seul caissier, une fois
+            la collecte complète ou l'échéance passée. */}
+        {payout?.canConfirmPayout ? (
+          <FadeIn delay={80} dy={10}>
+            <View style={styles.payoutCard}>
+              <Text style={styles.eventsLinkTitle}>{t('groupDetail.payoutTitle')}</Text>
+              <Text style={styles.payoutText}>
+                {t(payout.allPaid ? 'groupDetail.payoutReadyAll' : 'groupDetail.payoutReadyPartial', {
+                  amount: payout.collectedAmount.toLocaleString('fr-FR'),
+                  name: beneficiaryName,
+                })}
+              </Text>
+              <AppButton
+                label={t('groupDetail.confirmPayoutButton')}
+                onPress={confirmPayout}
+                disabled={payingOut}
+              />
+            </View>
+          </FadeIn>
         ) : null}
 
         {/* Évènements — maquette écran 31 : « 1 cagnotte ouverte · Deuil,
@@ -265,6 +330,11 @@ const styles = StyleSheet.create({
   potLabel: { fontFamily: fonts.inter.medium, fontSize: 10.5, color: colors.goldDark, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 2 },
   potAmount: { fontSize: 24, color: colors.navyDark, marginBottom: 2 },
   beneficiaryLine: { fontFamily: fonts.inter.regular, fontSize: 12, color: colors.inkSoft },
+  payoutCard: {
+    borderWidth: 1.5, borderColor: colors.success, borderRadius: radii.md,
+    backgroundColor: colors.cream, padding: spacing.md, marginBottom: spacing.md, gap: spacing.sm,
+  },
+  payoutText: { fontFamily: fonts.inter.regular, fontSize: 12, color: colors.inkSoft },
   eventsLink: {
     borderWidth: 1, borderColor: colors.gold, borderRadius: radii.md,
     backgroundColor: colors.cream, padding: spacing.md, marginBottom: spacing.xl,
