@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,6 +39,7 @@ export default function EventContributeScreen() {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [acting, setActing] = useState(false);
 
   const loadEvent = async () => {
     if (!eventId) return;
@@ -66,6 +67,45 @@ export default function EventContributeScreen() {
   const alreadyContributed = event?.contributions.some((c) => c.userId === user?.id);
   const isClosed = event?.status === 'CLOSED';
   const isBeneficiary = event?.beneficiary?.id === user?.id;
+  const canClose = !isClosed && (isBeneficiary || event?.createdBy?.id === user?.id);
+
+  // Clôture (bénéficiaire ou auteur) puis versement confirmé par le caissier.
+  const runAction = async (action: () => Promise<unknown>) => {
+    setActing(true);
+    setError(null);
+    try {
+      await action();
+      await loadEvent();
+    } catch {
+      setError(t('eventsScreen.actionError'));
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const confirmClose = () => {
+    if (!eventId) return;
+    Alert.alert(t('eventsScreen.closeAlertTitle'), t('eventsScreen.closeAlertBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.confirm'), onPress: () => runAction(() => eventsApi.close(eventId)) },
+    ]);
+  };
+
+  const confirmPayout = () => {
+    if (!eventId || !event) return;
+    Alert.alert(
+      t('eventsScreen.payoutAlertTitle'),
+      t('eventsScreen.payoutAlertBody', {
+        amount: event.collectedAmount.toLocaleString('fr-FR'),
+        name: event.beneficiary?.fullName ?? t('eventsScreen.unnamedBeneficiary'),
+      }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.confirm'), onPress: () => runAction(() => eventsApi.confirmPayout(eventId)) },
+      ],
+    );
+  };
+
   // waitingMembers n'est présent que sur le détail (getOne) — fallback [].
   const waitingMembers = event?.waitingMembers ?? [];
 
@@ -158,6 +198,13 @@ export default function EventContributeScreen() {
                 <Text style={styles.infoText}>{t('eventsScreen.beneficiaryNoSelfContribution')}</Text>
               </PopIn>
             ) : null}
+            {isClosed ? (
+              <PopIn>
+                <Text style={styles.infoText}>
+                  {t(event.paidOut ? 'eventsScreen.closedPaidOut' : 'eventsScreen.closedAwaitingPayout')}
+                </Text>
+              </PopIn>
+            ) : null}
             {alreadyContributed ? (
               <PopIn>
                 <Text style={styles.infoText}>{t('eventsScreen.alreadyContributed')}</Text>
@@ -204,6 +251,17 @@ export default function EventContributeScreen() {
             disabled={!valid || paying}
           />
         ) : null}
+        {event?.canConfirmPayout && event.collectedAmount > 0 ? (
+          <AppButton label={t('eventsScreen.confirmPayoutButton')} onPress={confirmPayout} disabled={acting} />
+        ) : null}
+        {canClose ? (
+          <AppButton
+            label={t('eventsScreen.closeButton')}
+            variant="ghost"
+            onPress={confirmClose}
+            disabled={acting}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -243,5 +301,5 @@ const styles = StyleSheet.create({
   contribAmount: { fontFamily: fonts.mono.medium, fontSize: 12.5, color: colors.navyDark },
   contribWaiting: { fontFamily: fonts.inter.medium, fontSize: 12, color: colors.goldDark },
   errorText: { fontFamily: fonts.inter.medium, fontSize: 11.5, color: colors.danger, marginTop: spacing.sm },
-  footer: { paddingHorizontal: spacing.md + 2 },
+  footer: { paddingHorizontal: spacing.md + 2, gap: spacing.sm },
 });

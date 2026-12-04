@@ -23,6 +23,10 @@ export interface GroupEventDto {
   status: EventStatus;
   createdAt: string;
   closedAt: string | null;
+  /** Écran 56 : cagnotte versée au bénéficiaire (EVENT_PAYOUT). */
+  paidOut?: boolean;
+  /** Écran 56 : le demandeur (caissier) peut confirmer le versement. */
+  canConfirmPayout?: boolean;
   beneficiary: { id: string; fullName: string | null };
   createdBy: { id: string; fullName: string | null };
   /** Somme serveur (reduce JS) → number. */
@@ -82,5 +86,11 @@ export const eventsApi = {
   close: (eventId: string) =>
     apiClient.post<{ id: string; status: EventStatus; closedAt: string }>(
       `/events/${eventId}/close`,
+    ),
+
+  /** Le caissier confirme avoir versé la cagnotte clôturée au bénéficiaire. */
+  confirmPayout: (eventId: string) =>
+    apiClient.post<{ eventId: string; payoutTransactionId: string; amount: number }>(
+      `/events/${eventId}/payout`,
     ),
 };

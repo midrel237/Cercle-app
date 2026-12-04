@@ -605,7 +605,16 @@
     "waitingLabel": "Waiting",
     "contributeButton": "Contribute — {{amount}} FCFA",
     "paying": "Preparing the payment…",
-    "contributeError": "Couldn't prepare the contribution right now. Please try again."
+    "contributeError": "Couldn't prepare the contribution right now. Please try again.",
+    "closeButton": "Close the pot",
+    "closeAlertTitle": "Close the pot?",
+    "closeAlertBody": "No more contributions will be accepted. The cashier will then pay the collected amount to the beneficiary.",
+    "confirmPayoutButton": "I paid the pot to the beneficiary",
+    "payoutAlertTitle": "Confirm the payout?",
+    "payoutAlertBody": "Do you confirm you paid {{amount}} FCFA to {{name}}?",
+    "closedAwaitingPayout": "Pot closed: waiting for the cashier to pay it out.",
+    "closedPaidOut": "Pot closed and paid to the beneficiary.",
+    "actionError": "Couldn't complete the action right now. Please try again."
   },
   "loansScreen": {
     "title": "My loans",
