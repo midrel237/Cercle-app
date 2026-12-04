@@ -225,4 +225,78 @@ describe('RotationService', () => {
       );
     });
   });
+  describe('sortie d’un membre avant son tour', () => {
+    const DAY_MS = 24 * 3600 * 1000;
+    const due = (n: number) => new Date(Date.UTC(2027, 0, 1) + n * 30 * DAY_MS);
+
+    function txMock() {
+      return {
+        group: { findUnique: jest.fn().mockResolvedValue({ id: 'g1', periodicityDays: 30, contributionAmount: 10000 }) },
+        cycle: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'c3', cycleNumber: 3, status: 'PENDING' }),
+          delete: jest.fn(),
+          findMany: jest.fn().mockResolvedValue([
+            { id: 'c4', cycleNumber: 4, dueDate: due(4) },
+            { id: 'c5', cycleNumber: 5, dueDate: due(5) },
+          ]),
+          update: jest.fn(),
+          updateMany: jest.fn(),
+        },
+        groupMember: { count: jest.fn().mockResolvedValue(4) },
+      };
+    }
+
+    it('supprime son cycle, avance les suivants et recalcule la cagnotte attendue', async () => {
+      const { service } = setup({ dueInDays: 5, members: [], paid: [] });
+      const tx = txMock();
+
+      await service.removeFromRotation(tx as never, 'g1', 'leaver');
+
+      expect(tx.cycle.findFirst).toHaveBeenCalledWith({
+        where: { groupId: 'g1', beneficiaryUserId: 'leaver', status: 'PENDING' },
+      });
+      expect(tx.cycle.delete).toHaveBeenCalledWith({ where: { id: 'c3' } });
+      expect(tx.cycle.update.mock.calls).toEqual([
+        [{ where: { id: 'c4' }, data: { cycleNumber: 3, dueDate: due(3) } }],
+        [{ where: { id: 'c5' }, data: { cycleNumber: 4, dueDate: due(4) } }],
+      ]);
+      expect(tx.cycle.updateMany).toHaveBeenCalledWith({
+        where: { groupId: 'g1', status: { in: ['ACTIVE', 'PENDING'] } },
+        data: { expectedAmount: 40000 },
+      });
+    });
+
+    it('ne touche pas au calendrier si son tour est déjà passé', async () => {
+      const { service } = setup({ dueInDays: 5, members: [], paid: [] });
+      const tx = txMock();
+      tx.cycle.findFirst.mockResolvedValue(null);
+
+      await service.removeFromRotation(tx as never, 'g1', 'leaver');
+
+      expect(tx.cycle.delete).not.toHaveBeenCalled();
+      expect(tx.cycle.update).not.toHaveBeenCalled();
+      expect(tx.cycle.updateMany).toHaveBeenCalled();
+    });
+
+    it('bloque la sortie du bénéficiaire du cycle en cours', async () => {
+      const { prisma, service } = setup({ dueInDays: 5, members: [], paid: [] });
+      prisma.cycle.findFirst.mockReset().mockResolvedValue({ id: 'c1', status: 'ACTIVE' });
+      await expect(service.assertNotCurrentBeneficiary('g1', 'benef')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('ne compte pas la cotisation d’un membre parti dans la cagnotte versée', async () => {
+      const { prisma, service } = setup({
+        dueInDays: -1,
+        members: [member('benef'), member('a')],
+        paid: ['benef', 'a', 'gone'],
+      });
+
+      const result = await service.confirmPayout('g1', 'c1', 'cashier', {});
+
+      expect(result.paidOutAmount).toBe(20000);
+      expect(prisma.groupMember.update).not.toHaveBeenCalled();
+    });
+  });
 });

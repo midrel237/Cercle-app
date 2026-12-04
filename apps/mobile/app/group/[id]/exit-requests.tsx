@@ -13,6 +13,7 @@ interface ExitRequestRow {
   requestedAt: string | null;
   reason: string | null;
   rotationReceived: boolean;
+  isCurrentBeneficiary: boolean;
   amountToRefund: string;
   amountToSettle: string;
 }
@@ -95,6 +96,9 @@ export default function ExitRequestsScreen() {
                     })}
               </Text>
               {r.reason ? <Text style={styles.requestReason}>« {r.reason} »</Text> : null}
+              {r.isCurrentBeneficiary ? (
+                <Text style={styles.errorText}>{t('membersScreen.exitApproveBlockedCurrentBeneficiary')}</Text>
+              ) : null}
 
               <View style={styles.actionsRow}>
                 <Pressable
@@ -105,7 +109,8 @@ export default function ExitRequestsScreen() {
                 </Pressable>
                 <Pressable
                   onPress={() => handleDecision(r.memberId, true)}
-                  style={styles.approveBtn}
+                  disabled={r.isCurrentBeneficiary}
+                  style={[styles.approveBtn, r.isCurrentBeneficiary && { opacity: 0.4 }]}
                 >
                   <Text style={styles.approveText}>{t('membersScreen.approve')}</Text>
                 </Pressable>

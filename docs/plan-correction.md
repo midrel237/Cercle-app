@@ -222,15 +222,15 @@ déjà été posé.
 
 ## Étape 5 — Corriger le flux de sortie de groupe avec dette
 
-- [ ] **5.0 — BLOQUANT (découvert à l'étape 2)** : un membre qui quitte le
-  groupe (ou en est retiré) **avant son tour** garde son cycle `PENDING`.
-  Quand ce cycle devient actif, le versement est refusé (« bénéficiaire
-  plus membre actif ») et la rotation se fige. À la sortie, il faut
-  retirer son cycle de la rotation (ou décaler les suivants).
-
-Indépendant des étapes 2-4, mais plus simple à traiter après avoir mis en
-place le pattern `$transaction` pour les opérations financières
-multi-étapes.
+- [x] **5.0 — Sortie avant son tour (bloquait la rotation).** Règles
+  retenues : à la sortie (volontaire approuvée ou retrait par l'admin), le
+  cycle à venir du membre est **supprimé et les suivants avancent** d'une
+  période (numéro et échéance), la cagnotte attendue des cycles non versés
+  est recalculée. Le **bénéficiaire du cycle en cours ne peut pas partir**
+  avant le versement de son tour (409, écrans 50/52/45 adaptés). La
+  cotisation d'un membre parti n'est plus comptée dans la cagnotte versée
+  (elle lui est remboursée par `MEMBER_EXIT_SETTLEMENT`). Tests dans
+  `rotation.service.spec.ts`.
 
 - [ ] **5.1** Dans `GroupsService.decideExit` (`groups.service.ts:739`),
   ne pas désactiver le membre (`isActive: false`) tant que la
@@ -303,7 +303,7 @@ disponibles (cf. README, "Étapes suivantes" #2).
 | 2 | Versement de tour de rotation | Étape 3 | Fait |
 | 3 | Dette & déduction d'arrérages | — | Fait, sauf 3.5-3.7 |
 | 4 | Versement de cagnotte événement | — | À faire |
-| 5 | Sortie de groupe avec dette | — | À faire (5.0 bloquant) |
+| 5 | Sortie de groupe avec dette | — | 5.0 fait ; 5.1-5.2 à faire |
 | 6 | Notifications push | Identifiants prod Expo | À faire |
 | 7 | Finitions mineures | — | À faire |
 

@@ -585,10 +585,15 @@ export class GroupsService {
     if (member.role === 'ADMIN') {
       throw new BadRequestException('Impossible de retirer un autre administrateur.');
     }
+    await this.rotationService.assertNotCurrentBeneficiary(groupId, member.userId);
 
-    return this.prisma.groupMember.update({
-      where: { id: member.id },
-      data: { isActive: false, exitStatus: 'APPROVED', exitDecidedAt: new Date() },
+    return this.prisma.$transaction(async (tx) => {
+      const removed = await tx.groupMember.update({
+        where: { id: member.id },
+        data: { isActive: false, exitStatus: 'APPROVED', exitDecidedAt: new Date() },
+      });
+      await this.rotationService.removeFromRotation(tx, groupId, member.userId);
+      return removed;
     });
   }
 
@@ -617,6 +622,7 @@ export class GroupsService {
 
     return {
       rotationReceived,
+      isCurrentBeneficiary: ownCycle?.status === 'ACTIVE',
       rotationCycleNumber: ownCycle?.cycleNumber ?? null,
       contributionsPaid: contributionsPaid._sum.amountXaf ?? 0,
       outstandingDebt: member.outstandingDebt,
@@ -657,6 +663,7 @@ export class GroupsService {
         requestedAt: m.exitRequestedAt,
         reason: m.exitReason,
         rotationReceived,
+        isCurrentBeneficiary: ownCycle?.status === 'ACTIVE',
         amountToRefund: rotationReceived ? 0 : (paid._sum.amountXaf ?? 0),
         amountToSettle: rotationReceived ? m.outstandingDebt : 0,
       });
@@ -728,6 +735,7 @@ export class GroupsService {
     if (member.exitStatus === 'REQUESTED') {
       throw new BadRequestException('Une demande de sortie est déjà en attente pour ce membre.');
     }
+    await this.rotationService.assertNotCurrentBeneficiary(groupId, userId);
 
     return this.prisma.groupMember.update({
       where: { id: member.id },
@@ -759,46 +767,39 @@ export class GroupsService {
       });
     }
 
+    await this.rotationService.assertNotCurrentBeneficiary(groupId, member.userId);
+
     const ownCycleCompleted = await this.prisma.cycle.findFirst({
       where: { groupId, beneficiaryUserId: member.userId, status: 'COMPLETED' },
     });
+    const paidSoFar = await this.prisma.ledgerTransaction.aggregate({
+      where: { groupId, userId: member.userId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
+      _sum: { amountXaf: true },
+    });
+    const settlement = ownCycleCompleted
+      ? Number(member.outstandingDebt)
+      : Number(paidSoFar._sum.amountXaf ?? 0);
 
-    if (!ownCycleCompleted) {
-      const paidSoFar = await this.prisma.ledgerTransaction.aggregate({
-        where: { groupId, userId: member.userId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
-        _sum: { amountXaf: true },
-      });
-      const refundAmount = paidSoFar._sum.amountXaf ?? 0;
-      if (Number(refundAmount) > 0) {
-        await this.prisma.ledgerTransaction.create({
+    return this.prisma.$transaction(async (tx) => {
+      if (settlement > 0) {
+        await tx.ledgerTransaction.create({
           data: {
             groupId,
             userId: member.userId,
             type: 'MEMBER_EXIT_SETTLEMENT',
-            amount: refundAmount,
+            amount: settlement,
             currency: 'XAF',
-            amountXaf: refundAmount,
+            amountXaf: settlement,
             status: 'PENDING',
           },
         });
       }
-    } else if (Number(member.outstandingDebt) > 0) {
-      await this.prisma.ledgerTransaction.create({
-        data: {
-          groupId,
-          userId: member.userId,
-          type: 'MEMBER_EXIT_SETTLEMENT',
-          amount: member.outstandingDebt,
-          currency: 'XAF',
-          amountXaf: member.outstandingDebt,
-          status: 'PENDING',
-        },
+      const exited = await tx.groupMember.update({
+        where: { id: member.id },
+        data: { exitStatus: 'APPROVED', exitDecidedAt: new Date(), isActive: false },
       });
-    }
-
-    return this.prisma.groupMember.update({
-      where: { id: member.id },
-      data: { exitStatus: 'APPROVED', exitDecidedAt: new Date(), isActive: false },
+      await this.rotationService.removeFromRotation(tx, groupId, member.userId);
+      return exited;
     });
   }
 

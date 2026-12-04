@@ -9,6 +9,7 @@ import { colors, fonts, radii, spacing } from '../../../src/theme';
 
 interface ExitPreview {
   rotationReceived: boolean;
+  isCurrentBeneficiary: boolean;
   rotationCycleNumber: number | null;
   contributionsPaid: string;
   outstandingDebt: string;
@@ -129,6 +130,9 @@ export default function ExitRequestScreen() {
               textAlignVertical="top"
             />
 
+            {preview?.isCurrentBeneficiary ? (
+              <Text style={styles.errorText}>{t('membersScreen.exitBlockedCurrentBeneficiary')}</Text>
+            ) : null}
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </>
         )}
@@ -139,7 +143,7 @@ export default function ExitRequestScreen() {
         <AppButton
           label={sending ? t('membersScreen.exitSending') : t('membersScreen.leaveConfirm')}
           onPress={handleLeave}
-          disabled={sending || loading}
+          disabled={sending || loading || preview?.isCurrentBeneficiary === true}
         />
       </View>
     </View>
