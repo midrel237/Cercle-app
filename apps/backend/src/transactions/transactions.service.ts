@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { assertActiveMember, PUBLIC_USER_SELECT } from '../common/membership';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import type { TransactionType } from '@prisma/client';
 
@@ -40,11 +41,12 @@ export class TransactionsService {
     });
   }
 
-  async historyForGroup(groupId: string) {
+  async historyForGroup(groupId: string, requesterId: string) {
+    await assertActiveMember(this.prisma, groupId, requesterId);
     return this.prisma.ledgerTransaction.findMany({
       where: { groupId },
       orderBy: { createdAt: 'desc' },
-      include: { user: true },
+      include: { user: { select: PUBLIC_USER_SELECT } },
     });
   }
 

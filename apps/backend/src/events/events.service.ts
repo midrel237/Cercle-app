@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { assertActiveMember, PUBLIC_USER_SELECT } from '../common/membership';
 import { CreateEventDto } from './dto/create-event.dto';
 import { ContributeEventDto } from './dto/contribute-event.dto';
 
@@ -46,7 +47,7 @@ export class EventsService {
         suggestedAmount: dto.suggestedAmount,
         createdById: userId,
       },
-      include: { beneficiary: true },
+      include: { beneficiary: { select: PUBLIC_USER_SELECT } },
     });
   }
 
@@ -55,7 +56,8 @@ export class EventsService {
    * contributeurs, membres restants (actifs n'ayant pas encore cotisé).
    * Les OPEN en tête, les CLOSED en dessous (maquette 54).
    */
-  async findForGroup(groupId: string) {
+  async findForGroup(groupId: string, requesterId: string) {
+    await assertActiveMember(this.prisma, groupId, requesterId);
     const events = await this.prisma.groupEvent.findMany({
       where: { groupId },
       include: {
@@ -102,7 +104,7 @@ export class EventsService {
    * Écran 56 — détail d'une cagnotte : collecté, contributeurs (montants)
    * et membres en attente (actifs du groupe n'ayant pas encore cotisé).
    */
-  async findOne(eventId: string) {
+  async findOne(eventId: string, requesterId: string) {
     const event = await this.prisma.groupEvent.findUnique({
       where: { id: eventId },
       include: {
@@ -115,6 +117,7 @@ export class EventsService {
       },
     });
     if (!event) throw new NotFoundException('Évènement introuvable.');
+    await assertActiveMember(this.prisma, event.groupId, requesterId);
 
     const activeMembers = await this.prisma.groupMember.findMany({
       where: { groupId: event.groupId, isActive: true },
@@ -204,9 +207,9 @@ export class EventsService {
    * filtrent sur le statut, donc ce endpoint vérifie la transaction et
    * renvoie l'état courant de la cotisation.
    */
-  async confirmEventContribution(transactionId: string) {
-    const tx = await this.prisma.ledgerTransaction.findUnique({
-      where: { id: transactionId },
+  async confirmEventContribution(transactionId: string, requesterId: string) {
+    const tx = await this.prisma.ledgerTransaction.findFirst({
+      where: { id: transactionId, userId: requesterId },
     });
     if (!tx) throw new NotFoundException('Transaction introuvable.');
 

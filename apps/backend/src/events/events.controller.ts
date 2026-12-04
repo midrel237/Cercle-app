@@ -17,13 +17,13 @@ export class EventsController {
   }
 
   @Get('group/:groupId')
-  findForGroup(@Param('groupId') groupId: string) {
-    return this.eventsService.findForGroup(groupId);
+  findForGroup(@CurrentUser() user: JwtPayload, @Param('groupId') groupId: string) {
+    return this.eventsService.findForGroup(groupId, user.sub);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.eventsService.findOne(id);
+  findOne(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.eventsService.findOne(id, user.sub);
   }
 
   /**
@@ -41,8 +41,8 @@ export class EventsController {
 
   /** Confirmation interne appelée après le webhook agrégateur. */
   @Post('confirm-contribution')
-  confirmContribution(@Body() dto: { transactionId: string }) {
-    return this.eventsService.confirmEventContribution(dto.transactionId);
+  confirmContribution(@CurrentUser() user: JwtPayload, @Body() dto: { transactionId: string }) {
+    return this.eventsService.confirmEventContribution(dto.transactionId, user.sub);
   }
 
   @Post(':id/close')

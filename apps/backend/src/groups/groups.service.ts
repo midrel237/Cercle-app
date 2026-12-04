@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { SmsService } from '../common/sms/sms.service';
+import { assertActiveMember, PUBLIC_USER_SELECT } from '../common/membership';
 import { CreateGroupDto } from './dto/create-group.dto';
 import { JoinGroupDto } from './dto/join-group.dto';
 import { DecideJoinDto } from './dto/decide-join.dto';
@@ -41,10 +42,11 @@ export class GroupsService {
     });
   }
 
-  async findOne(groupId: string) {
+  async findOne(groupId: string, requesterId: string) {
+    await this.assertIsMember(groupId, requesterId);
     const group = await this.prisma.group.findUnique({
       where: { id: groupId },
-      include: { members: { include: { user: true } }, cycles: true },
+      include: { members: { include: { user: { select: PUBLIC_USER_SELECT } } }, cycles: true },
     });
     if (!group) throw new NotFoundException('Groupe introuvable.');
     return group;
@@ -678,7 +680,7 @@ export class GroupsService {
     return this.prisma.group.update({
       where: { id: groupId },
       data: { cashierMemberId: member.id },
-      include: { cashierMember: { include: { user: true } } },
+      include: { cashierMember: { include: { user: { select: PUBLIC_USER_SELECT } } } },
     });
   }
 
@@ -807,15 +809,8 @@ export class GroupsService {
     return member;
   }
 
-  /** Vérifie que l'utilisateur est un membre actif du groupe. */
-  private async assertIsMember(groupId: string, userId: string) {
-    const member = await this.prisma.groupMember.findUnique({
-      where: { groupId_userId: { groupId, userId } },
-    });
-    if (!member || !member.isActive) {
-      throw new ForbiddenException('Action réservée aux membres du groupe.');
-    }
-    return member;
+  private assertIsMember(groupId: string, userId: string) {
+    return assertActiveMember(this.prisma, groupId, userId);
   }
 
   private generateInviteCode(): string {
