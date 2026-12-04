@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../src/components/AppButton';
 import { useAuthStore } from '../../src/store/auth.store';
+import { unregisterPushToken } from '../../src/services/push';
+import { clearStoredAccessToken } from '../../src/services/api-client';
 import { colors, fonts, spacing } from '../../src/theme';
 
 /**
@@ -16,7 +18,10 @@ export default function LogoutConfirmScreen() {
   const insets = useSafeAreaInsets();
   const logout = useAuthStore((s) => s.logout);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Avant de purger la session : l'appel est authentifié.
+    await unregisterPushToken();
+    await clearStoredAccessToken();
     logout();
     router.replace('/(auth)/login');
   };

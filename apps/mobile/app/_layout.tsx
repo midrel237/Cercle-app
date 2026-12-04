@@ -22,6 +22,7 @@ import {
 import { usersApi } from '../src/services/endpoints/account';
 import { useAuthStore } from '../src/store/auth.store';
 import { getStoredAccessToken } from '../src/services/api-client';
+import { registerPushToken } from '../src/services/push';
 import '../src/i18n';
 
 // Garde le splash natif visible tant que les polices ne sont pas chargees :
@@ -88,6 +89,7 @@ export default function RootLayout() {
             preferredCurrency: 'XAF',
           } as never);
           sessionRestored.current = true;
+          void registerPushToken();
         }
       } catch {
         // Token absent/expire/reseau indisponible : flux de connexion normal.

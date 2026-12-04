@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { AppButton } from '../../src/components/AppButton';
+import { registerPushToken } from '../../src/services/push';
 import { KycProgressHeader } from '../../src/components/KycProgressHeader';
 import { colors, fonts, radii, spacing } from '../../src/theme';
 
@@ -26,12 +27,9 @@ export default function NotificationPermissionScreen() {
   const handleAllow = async () => {
     setIsRequesting(true);
     try {
-      try {
-        const Notifications = await import('expo-notifications');
-        await Notifications.requestPermissionsAsync();
-      } catch {
-        // Expo Go / environnement sans support push : permission ignorée.
-      }
+      // Permission système puis enregistrement du jeton côté serveur
+      // (échec silencieux en Expo Go : le serveur bascule sur le SMS).
+      await registerPushToken(true);
       router.replace('/(onboarding)/security');
     } finally {
       setIsRequesting(false);
