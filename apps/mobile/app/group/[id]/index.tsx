@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../../src/components/AppButton';
 import { FadeIn, Stagger, CountUp, GlowPulse } from '../../../src/components/motion';
-import { CyclePayoutReadinessDto, groupsApi } from '../../../src/services/endpoints/groups';
+import { CyclePayoutReadinessDto, ExitSettlementItemDto, ExitStatus, groupsApi } from '../../../src/services/endpoints/groups';
 import { eventsApi, GroupEventType } from '../../../src/services/endpoints/events';
 import { useAuthStore } from '../../../src/store/auth.store';
 import { colors, fonts, radii, spacing } from '../../../src/theme';
@@ -39,6 +39,7 @@ interface GroupInfo {
   contributionAmount: string;
   cashierMemberId: string | null;
   depositAccountProvider: string | null;
+  members: { userId: string; exitStatus: ExitStatus; isActive: boolean }[];
 }
 
 interface OpenEventSummary {
@@ -83,15 +84,21 @@ export default function GroupDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [payingOut, setPayingOut] = useState(false);
+  const [settlements, setSettlements] = useState<ExitSettlementItemDto[]>([]);
+  const [canConfirmSettlements, setCanConfirmSettlements] = useState(false);
+  const [confirmingSettlement, setConfirmingSettlement] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [groupRes, statusRes, eventsRes] = await Promise.all([
+      const [groupRes, statusRes, eventsRes, settlementsRes] = await Promise.all([
         groupsApi.getOne(id),
         groupsApi.getCycleStatus(id),
         eventsApi.listForGroup(id).catch(() => null),
+        groupsApi.listExitSettlements(id).catch(() => null),
       ]);
+      setSettlements(settlementsRes?.data.items ?? []);
+      setCanConfirmSettlements(settlementsRes?.data.canConfirm ?? false);
       setGroup(groupRes.data);
       setStatus(statusRes.data);
       setOpenEvents(
@@ -149,6 +156,45 @@ export default function GroupDetailScreen() {
         { text: t('groupDetail.confirmPayoutAction'), onPress: submitPayout },
       ],
     );
+
+  // Sortie validée mais règlement (retards + cycles restants) pas encore
+  // confirmé par le caissier : le membre reste actif jusque-là.
+  const mySettlementPending = group?.members.some(
+    (m) => m.userId === user?.id && m.exitStatus === 'SETTLEMENT_PENDING',
+  );
+
+  const submitSettlement = async (item: ExitSettlementItemDto) => {
+    if (!id) return;
+    setConfirmingSettlement(`${item.memberId}:${item.direction}`);
+    try {
+      await groupsApi.confirmExitSettlement(id, item.memberId, item.direction);
+    } catch {
+      setError(t('groupDetail.exitSettlementConfirmError'));
+    } finally {
+      setConfirmingSettlement(null);
+      load();
+    }
+  };
+
+  const confirmSettlement = (item: ExitSettlementItemDto) => {
+    const vars = {
+      name: item.fullName ?? t('groupDetail.unnamed'),
+      amount: item.amount.toLocaleString('fr-FR'),
+    };
+    Alert.alert(
+      t('groupDetail.exitSettlementAlertTitle'),
+      t(
+        item.direction === 'SETTLEMENT'
+          ? 'groupDetail.exitSettlementAlertReceived'
+          : 'groupDetail.exitSettlementAlertRefunded',
+        vars,
+      ),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.confirm'), onPress: () => submitSettlement(item) },
+      ],
+    );
+  };
 
   const statusDot = (s: CycleStatusMember['contributionStatus']) =>
     s === 'PAID' ? colors.success : s === 'LATE' ? colors.danger : colors.gold;
@@ -251,6 +297,52 @@ export default function GroupDetailScreen() {
           </FadeIn>
         ) : null}
 
+        {mySettlementPending ? (
+          <FadeIn delay={100} dy={10}>
+            <Pressable
+              style={styles.payoutCard}
+              onPress={() => router.push(`/group/${id}/exit-settlement`)}
+            >
+              <Text style={styles.eventsLinkTitle}>{t('groupDetail.mySettlementTitle')}</Text>
+              <Text style={styles.payoutText}>{t('groupDetail.mySettlementText')}</Text>
+            </Pressable>
+          </FadeIn>
+        ) : null}
+
+        {/* Règlements / remboursements de sortie : confirmés par le caissier,
+            qui reçoit ou verse l'argent sur son compte de dépôt (Option A). */}
+        {canConfirmSettlements && settlements.length > 0 ? (
+          <FadeIn delay={120} dy={10}>
+            <View style={styles.payoutCard}>
+              <Text style={styles.eventsLinkTitle}>{t('groupDetail.exitSettlementsTitle')}</Text>
+              {settlements.map((item) => (
+                <View key={`${item.memberId}:${item.direction}`} style={styles.settlementRow}>
+                  <Text style={styles.payoutText}>
+                    {t(
+                      item.direction === 'SETTLEMENT'
+                        ? 'groupDetail.exitSettlementToReceive'
+                        : 'groupDetail.exitSettlementToRefund',
+                      {
+                        name: item.fullName ?? t('groupDetail.unnamed'),
+                        amount: item.amount.toLocaleString('fr-FR'),
+                      },
+                    )}
+                  </Text>
+                  <AppButton
+                    label={t(
+                      item.direction === 'SETTLEMENT'
+                        ? 'groupDetail.exitSettlementConfirmReceived'
+                        : 'groupDetail.exitSettlementConfirmRefunded',
+                    )}
+                    onPress={() => confirmSettlement(item)}
+                    disabled={confirmingSettlement !== null}
+                  />
+                </View>
+              ))}
+            </View>
+          </FadeIn>
+        ) : null}
+
         {/* Évènements — maquette écran 31 : « 1 cagnotte ouverte · Deuil,
             Naissance » (Phase 5). */}
         <FadeIn delay={140} dy={10}>
@@ -334,6 +426,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: colors.success, borderRadius: radii.md,
     backgroundColor: colors.cream, padding: spacing.md, marginBottom: spacing.md, gap: spacing.sm,
   },
+  settlementRow: { gap: spacing.xs + 2 },
   payoutText: { fontFamily: fonts.inter.regular, fontSize: 12, color: colors.inkSoft },
   eventsLink: {
     borderWidth: 1, borderColor: colors.gold, borderRadius: radii.md,

@@ -5,7 +5,8 @@
     "getStarted": "Commencer",
     "skip": "Passer",
     "cancel": "Annuler",
-    "back": "Retour"
+    "back": "Retour",
+    "confirm": "Confirmer"
   },
   "discovery": {
     "language": {
@@ -365,7 +366,18 @@
     "confirmPayoutAlertTitle": "Confirmer le versement ?",
     "confirmPayoutAlertBody": "Confirmez-vous avoir versé la cagnotte à {{name}} ? Le cycle sera clôturé et le suivant démarrera. Cette action est définitive.",
     "confirmPayoutAction": "Confirmer",
-    "confirmPayoutError": "Impossible de confirmer le versement pour l'instant. Réessayez."
+    "confirmPayoutError": "Impossible de confirmer le versement pour l'instant. Réessayez.",
+    "mySettlementTitle": "Règlement de sortie en attente",
+    "mySettlementText": "Votre sortie est validée : réglez votre solde au caissier pour la rendre effective. Touchez pour voir le détail.",
+    "exitSettlementsTitle": "Sorties à régler",
+    "exitSettlementToReceive": "{{name}} doit verser {{amount}} FCFA sur le compte de dépôt.",
+    "exitSettlementToRefund": "{{name}} doit être remboursé·e de {{amount}} FCFA.",
+    "exitSettlementConfirmReceived": "J'ai reçu le règlement",
+    "exitSettlementConfirmRefunded": "J'ai effectué le remboursement",
+    "exitSettlementAlertTitle": "Confirmer ?",
+    "exitSettlementAlertReceived": "Confirmez-vous avoir reçu {{amount}} FCFA de {{name}} ? Sa sortie deviendra effective.",
+    "exitSettlementAlertRefunded": "Confirmez-vous avoir versé {{amount}} FCFA à {{name}} ?",
+    "exitSettlementConfirmError": "Impossible de confirmer pour l'instant. Réessayez."
   },
   "groupChat": {
     "title": "Discussion",
@@ -515,8 +527,8 @@
     "rotationNotPassed": "Pas encore passé",
     "rotationAlreadyReceived": "Reçu (cycle {{cycle}})",
     "exitContributionsPaid": "Cotisations déjà versées",
-    "exitExplainRefund": "Vos cotisations déjà versées ({{amount}} FCFA) vous seront remboursées après validation de l'administrateur.",
-    "exitExplainSettle": "Vous avez déjà reçu votre tour : un solde de {{amount}} FCFA reste dû au groupe avant la sortie effective.",
+    "exitExplainRefund": "Vos cotisations déjà versées, nettes de vos retards ({{amount}} FCFA), vous seront remboursées par le caissier après validation de l'administrateur.",
+    "exitExplainSettle": "Vous avez déjà reçu votre tour : vous devez encore {{cycles}} cotisation(s) pour les cycles restants, plus {{debt}} FCFA de retards, soit {{amount}} FCFA à verser au caissier. La sortie sera effective quand il aura confirmé la réception.",
     "exitReasonLabel": "Motif",
     "exitReasonPlaceholder": "Ex. Déménagement, je ne pourrai plus cotiser régulièrement…",
     "exitDefaultReason": "Sortie volontaire",
@@ -537,12 +549,18 @@
     "exitRequestsEmpty": "Aucune demande de sortie en attente.",
     "exitARembourser": "à rembourser : {{amount}} FCFA",
     "exitSoldeDu": "solde dû : {{amount}} FCFA",
-    "settlementTitle": "{{name}} a déjà reçu son tour de rotation",
-    "settlementSubtitle": "Le solde dû doit être réglé avant la sortie effective du groupe.",
-    "settlementPot": "Cagnotte reçue",
-    "settlementContributed": "Déjà cotisé",
-    "settlementDue": "Solde dû",
-    "settleButton": "Régler {{amount}} FCFA via Mobile Money"
+    "settlementTitle": "Règlement de sortie",
+    "settlementSubtitle": "Vous avez déjà reçu votre tour : les cotisations des cycles restants et vos retards sont dus au groupe avant votre sortie.",
+    "settlementDue": "Total à régler",
+    "settlementRemaining_one": "{{count}} cycle restant × {{amount}} FCFA",
+    "settlementRemaining_other": "{{count}} cycles restants × {{amount}} FCFA",
+    "settlementArrears": "Retards",
+    "settlementPayTo": "Versez ce montant à {{name}}, caissier·ère du groupe, sur le compte de dépôt :",
+    "settlementCashier": "le caissier",
+    "settlementNoDepositAccount": "Le caissier n'a pas encore enregistré de compte de dépôt : contactez-le pour convenir du règlement.",
+    "settlementPendingHint": "Votre sortie deviendra effective dès que le caissier aura confirmé la réception.",
+    "settlementBeforeApprovalHint": "Ce montant sera à régler une fois votre demande de sortie validée par l'administrateur.",
+    "settlementBackToGroup": "Retour au groupe"
   },
   "eventsScreen": {
     "title": "Évènements",

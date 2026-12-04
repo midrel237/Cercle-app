@@ -14,6 +14,7 @@ import { RegisterDepositAccountDto } from './dto/register-deposit-account.dto';
 import { RequestGroupExitDto } from './dto/request-exit.dto';
 import { DecideGroupExitDto } from './dto/decide-exit.dto';
 import { ConfirmPayoutDto } from './dto/confirm-payout.dto';
+import { ConfirmExitSettlementDto } from './dto/confirm-exit-settlement.dto';
 import { RotationService } from './rotation.service';
 
 @UseGuards(JwtAuthGuard)
@@ -200,6 +201,23 @@ export class GroupsController {
     @Body() dto: RequestGroupExitDto,
   ) {
     return this.groupsService.requestExit(id, user.sub, dto);
+  }
+
+  // Règlements / remboursements de sortie en attente du caissier.
+  @Get(':id/exit-settlements')
+  listExitSettlements(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.groupsService.listExitSettlements(id, user.sub);
+  }
+
+  // Le caissier confirme un règlement reçu ou un remboursement versé.
+  @Post(':id/exit-settlements/:memberId/confirm')
+  confirmExitSettlement(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+    @Body() dto: ConfirmExitSettlementDto,
+  ) {
+    return this.groupsService.confirmExitSettlement(id, memberId, dto.direction, user.sub);
   }
 
   // Décision de l'admin sur une demande de sortie volontaire — écran 52.

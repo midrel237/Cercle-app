@@ -31,29 +31,43 @@ export class RotationService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  /** Membres tenus de cotiser : actifs et inscrits dans l'ordre de rotation. */
+  /**
+   * Membres tenus de cotiser : actifs, inscrits dans l'ordre de rotation et
+   * pas en cours de sortie (leur règlement couvre les cycles restants).
+   */
   private rotationMembers(groupId: string) {
     return this.prisma.groupMember.findMany({
-      where: { groupId, isActive: true, rotationPosition: { not: null } },
+      where: {
+        groupId,
+        isActive: true,
+        rotationPosition: { not: null },
+        exitStatus: { not: 'SETTLEMENT_PENDING' },
+      },
       include: { user: { select: { id: true, fullName: true, language: true } } },
     });
   }
 
   /**
-   * Membres tenus de cotiser et leurs cotisations confirmées au cycle. La
-   * cotisation d'un membre parti n'est pas comptée : elle lui est
-   * remboursée à sa sortie (MEMBER_EXIT_SETTLEMENT).
+   * Membres tenus de cotiser et cotisations confirmées comptées dans la
+   * cagnotte du cycle. Comptent les cotisations des membres encore dans la
+   * rotation (rotationPosition), y compris celles prépayées par un membre
+   * sorti après son tour ; pas celle d'un membre retiré de la rotation, qui
+   * lui est remboursée (MEMBER_EXIT_REFUND).
    */
   private async collection(groupId: string, cycleId: string) {
-    const [members, contributions] = await Promise.all([
+    const [members, contributors, contributions] = await Promise.all([
       this.rotationMembers(groupId),
+      this.prisma.groupMember.findMany({
+        where: { groupId, rotationPosition: { not: null } },
+        select: { userId: true },
+      }),
       this.prisma.ledgerTransaction.findMany({
         where: { cycleId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
         select: { userId: true, amountXaf: true },
       }),
     ]);
-    const memberIds = new Set(members.map((m) => m.userId));
-    const paid = contributions.filter((c) => memberIds.has(c.userId));
+    const contributorIds = new Set(contributors.map((m) => m.userId));
+    const paid = contributions.filter((c) => contributorIds.has(c.userId));
     return { members, paid, paidUserIds: new Set(paid.map((p) => p.userId)) };
   }
 
@@ -73,15 +87,19 @@ export class RotationService {
   }
 
   /**
-   * Retire de la rotation un membre qui quitte le groupe avant son tour :
-   * son cycle à venir est supprimé, les suivants avancent d'une période
-   * (numéro et échéance), et la cagnotte attendue des cycles non versés est
-   * recalculée sur les membres restants. À appeler dans la transaction qui
-   * désactive le membre, après sa désactivation.
+   * Retire de la rotation un membre qui quitte le groupe sans régler les
+   * cycles restants (parti avant son tour, ou exclu) : il ne compte plus
+   * comme cotisant, son cycle à venir est supprimé, les suivants avancent
+   * d'une période (numéro et échéance), et la cagnotte attendue des cycles
+   * non versés est recalculée. À appeler dans la transaction de sortie.
    */
   async removeFromRotation(tx: Prisma.TransactionClient, groupId: string, userId: string) {
     const group = await tx.group.findUnique({ where: { id: groupId } });
     if (!group) return;
+    await tx.groupMember.updateMany({
+      where: { groupId, userId },
+      data: { rotationPosition: null },
+    });
 
     const ownCycle = await tx.cycle.findFirst({
       where: { groupId, beneficiaryUserId: userId, status: 'PENDING' },
@@ -107,7 +125,7 @@ export class RotationService {
     }
 
     const remaining = await tx.groupMember.count({
-      where: { groupId, isActive: true, rotationPosition: { not: null } },
+      where: { groupId, rotationPosition: { not: null } },
     });
     await tx.cycle.updateMany({
       where: { groupId, status: { in: ['ACTIVE', 'PENDING'] } },

@@ -3,6 +3,7 @@ import { GroupsService } from './groups.service';
 import { PrismaService } from '../database/prisma.service';
 import { SmsService } from '../common/sms/sms.service';
 import { RotationService } from './rotation.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /**
  * Tests du module groups — garde-fous d'administration (Phase 4) :
@@ -37,6 +38,7 @@ describe('GroupsService — membres & administration', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: SmsService, useValue: sms },
         { provide: RotationService, useValue: { payoutReadiness: jest.fn() } },
+        { provide: NotificationsService, useValue: { create: jest.fn() } },
       ],
     }).compile();
     service = module.get(GroupsService);

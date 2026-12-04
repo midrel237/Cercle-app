@@ -14,8 +14,8 @@ interface ExitRequestRow {
   reason: string | null;
   rotationReceived: boolean;
   isCurrentBeneficiary: boolean;
-  amountToRefund: string;
-  amountToSettle: string;
+  amountToRefund: number;
+  amountToSettle: number;
 }
 
 /**

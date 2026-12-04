@@ -5,7 +5,8 @@
     "getStarted": "Get started",
     "skip": "Skip",
     "cancel": "Cancel",
-    "back": "Back"
+    "back": "Back",
+    "confirm": "Confirm"
   },
   "discovery": {
     "language": {
@@ -365,7 +366,18 @@
     "confirmPayoutAlertTitle": "Confirm payout?",
     "confirmPayoutAlertBody": "Do you confirm you've paid the pot to {{name}}? The cycle will close and the next one will start. This can't be undone.",
     "confirmPayoutAction": "Confirm",
-    "confirmPayoutError": "Couldn't confirm the payout right now. Please try again."
+    "confirmPayoutError": "Couldn't confirm the payout right now. Please try again.",
+    "mySettlementTitle": "Exit settlement pending",
+    "mySettlementText": "Your exit is approved: pay your balance to the cashier to make it effective. Tap for details.",
+    "exitSettlementsTitle": "Exits to settle",
+    "exitSettlementToReceive": "{{name}} must pay {{amount}} FCFA to the deposit account.",
+    "exitSettlementToRefund": "{{name}} must be refunded {{amount}} FCFA.",
+    "exitSettlementConfirmReceived": "I received the payment",
+    "exitSettlementConfirmRefunded": "I made the refund",
+    "exitSettlementAlertTitle": "Confirm?",
+    "exitSettlementAlertReceived": "Do you confirm you received {{amount}} FCFA from {{name}}? Their exit will become effective.",
+    "exitSettlementAlertRefunded": "Do you confirm you paid {{amount}} FCFA to {{name}}?",
+    "exitSettlementConfirmError": "Couldn't confirm right now. Please try again."
   },
   "groupChat": {
     "title": "Discussion",
@@ -515,8 +527,8 @@
     "rotationNotPassed": "Not yet received",
     "rotationAlreadyReceived": "Received (cycle {{cycle}})",
     "exitContributionsPaid": "Contributions already paid",
-    "exitExplainRefund": "Your contributions already paid ({{amount}} FCFA) will be refunded after the admin's validation.",
-    "exitExplainSettle": "You already received your turn: a balance of {{amount}} FCFA is due to the group before the effective exit.",
+    "exitExplainRefund": "Your contributions already paid, minus your arrears ({{amount}} FCFA), will be refunded by the cashier after the admin's validation.",
+    "exitExplainSettle": "You already received your turn: you still owe {{cycles}} contribution(s) for the remaining cycles, plus {{debt}} FCFA of arrears, i.e. {{amount}} FCFA to pay to the cashier. Your exit becomes effective once they confirm receipt.",
     "exitReasonLabel": "Reason",
     "exitReasonPlaceholder": "e.g. Moving away, I won't be able to contribute regularly…",
     "exitDefaultReason": "Voluntary exit",
@@ -537,12 +549,18 @@
     "exitRequestsEmpty": "No pending exit request.",
     "exitARembourser": "to refund: {{amount}} FCFA",
     "exitSoldeDu": "balance due: {{amount}} FCFA",
-    "settlementTitle": "{{name}} already received their rotation turn",
-    "settlementSubtitle": "The balance due must be settled before leaving the group.",
-    "settlementPot": "Pot received",
-    "settlementContributed": "Already contributed",
-    "settlementDue": "Balance due",
-    "settleButton": "Settle {{amount}} FCFA via Mobile Money"
+    "settlementTitle": "Exit settlement",
+    "settlementSubtitle": "You already received your turn: the contributions for the remaining cycles and your arrears are owed to the group before you leave.",
+    "settlementDue": "Total to settle",
+    "settlementRemaining_one": "{{count}} remaining cycle × {{amount}} FCFA",
+    "settlementRemaining_other": "{{count}} remaining cycles × {{amount}} FCFA",
+    "settlementArrears": "Arrears",
+    "settlementPayTo": "Pay this amount to {{name}}, the group's cashier, on the deposit account:",
+    "settlementCashier": "the cashier",
+    "settlementNoDepositAccount": "The cashier hasn't registered a deposit account yet: contact them to arrange the payment.",
+    "settlementPendingHint": "Your exit becomes effective as soon as the cashier confirms receipt.",
+    "settlementBeforeApprovalHint": "This amount will be due once the admin approves your exit request.",
+    "settlementBackToGroup": "Back to the group"
   },
   "eventsScreen": {
     "title": "Events",

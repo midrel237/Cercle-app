@@ -229,20 +229,38 @@ déjà été posé.
   est recalculée. Le **bénéficiaire du cycle en cours ne peut pas partir**
   avant le versement de son tour (409, écrans 50/52/45 adaptés). La
   cotisation d'un membre parti n'est plus comptée dans la cagnotte versée
-  (elle lui est remboursée par `MEMBER_EXIT_SETTLEMENT`). Tests dans
+  (elle lui est remboursée par `MEMBER_EXIT_REFUND`, cf. 5.1). Tests dans
   `rotation.service.spec.ts`.
 
-- [ ] **5.1** Dans `GroupsService.decideExit` (`groups.service.ts:739`),
-  ne pas désactiver le membre (`isActive: false`) tant que la
-  `MEMBER_EXIT_SETTLEMENT` due reste `PENDING`. Deux options : garder le
-  membre actif jusqu'à confirmation du règlement (webhook), ou introduire
-  un statut intermédiaire explicite (`exitStatus: 'APPROVED'` mais
-  `isActive: true` jusqu'à règlement, puis un second endpoint/webhook qui
-  finalise la désactivation).
+- [x] **5.1 — Sortie d'un membre qui a déjà reçu son tour.** Règles
+  retenues : il doit au groupe **ses retards + une cotisation par cycle
+  restant** (le pot qu'il a touché a été financé par les autres). À la
+  validation, le serveur ventile ce solde en lignes `PENDING` : une
+  `CONTRIBUTION` par cycle non versé (référence `exit:<membre>:…:<cycle>`)
+  et une `MEMBER_EXIT_SETTLEMENT` pour la dette. Le membre passe en
+  `exitStatus: SETTLEMENT_PENDING` et **reste actif** (ne cotise plus
+  pour la rotation). Le **caissier confirme la réception**
+  (`POST /groups/:id/exit-settlements/:memberId/confirm`) : toutes les
+  lignes passent `CONFIRMED`, la dette est soldée, la sortie devient
+  effective (`APPROVED`, `isActive: false`). Symétriquement, le membre
+  parti avant son tour reçoit un `MEMBER_EXIT_REFUND` (cotisations nettes
+  de sa dette, nouveau type de crédit) que le caissier confirme avoir
+  versé. Mobile : écran 53 réécrit (détail du solde, compte de dépôt du
+  caissier — plus de paiement in-app), bannière côté membre et carte de
+  confirmation côté caissier dans le détail du groupe. Le relevé PDF
+  compte désormais les remboursements comme sorties et ignore les
+  déductions d'arrérages (et ne compte plus les prêts accordés comme
+  collecte).
 
-- [ ] **5.2** Test : admin approuve la sortie d'un membre avec dette → le
-  membre reste actif et apparaît comme « sortie en attente de règlement »
-  jusqu'à confirmation du paiement.
+  *Limite connue* : un cycle versé pendant que le règlement est en
+  attente l'est sans la part du partant ; quand le caissier confirme
+  ensuite, cette cotisation reste sur le compte de dépôt (à reverser
+  manuellement au bénéficiaire concerné).
+
+- [x] **5.2** Tests dans `exit-settlement.spec.ts` : ventilation du
+  règlement et membre gardé actif, remboursement + retrait de la
+  rotation, confirmation réservée au caissier, double confirmation
+  concurrente refusée.
 
 ---
 
@@ -303,7 +321,7 @@ disponibles (cf. README, "Étapes suivantes" #2).
 | 2 | Versement de tour de rotation | Étape 3 | Fait |
 | 3 | Dette & déduction d'arrérages | — | Fait, sauf 3.5-3.7 |
 | 4 | Versement de cagnotte événement | — | À faire |
-| 5 | Sortie de groupe avec dette | — | 5.0 fait ; 5.1-5.2 à faire |
+| 5 | Sortie de groupe avec dette | — | Fait |
 | 6 | Notifications push | Identifiants prod Expo | À faire |
 | 7 | Finitions mineures | — | À faire |
 

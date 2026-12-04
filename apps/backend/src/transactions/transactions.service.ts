@@ -152,7 +152,7 @@ export class TransactionsService {
     const CREDIT_TYPES = [
       'ROTATION_PAYOUT',
       'LOAN_DISBURSEMENT',
-      'MEMBER_EXIT_SETTLEMENT',
+      'MEMBER_EXIT_REFUND',
       'EVENT_PAYOUT',
     ];
     const isCredit = CREDIT_TYPES.includes(tx.type);

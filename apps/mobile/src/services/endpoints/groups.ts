@@ -8,7 +8,7 @@ import { apiClient } from '../api-client';
 export type GroupMode = 'ROTATIVE' | 'INTERNAL_LOAN' | 'MIXED';
 export type GroupMemberRole = 'ADMIN' | 'CASHIER' | 'MEMBER';
 export type ContributionStatus = 'PAID' | 'PENDING' | 'LATE';
-export type ExitStatus = 'NONE' | 'REQUESTED' | 'APPROVED' | 'REJECTED';
+export type ExitStatus = 'NONE' | 'REQUESTED' | 'SETTLEMENT_PENDING' | 'APPROVED' | 'REJECTED';
 
 /** Membre sérialisé — miroir de GroupsService.listMembers (écran 42). */
 export interface GroupMemberRowDto {
@@ -48,6 +48,7 @@ export interface GroupMemberLiteDto {
   rotationPosition: number | null;
   joinStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   isActive: boolean;
+  exitStatus: ExitStatus;
   joinedAt: string;
   user: { id: string; fullName: string | null };
 }
@@ -188,10 +189,32 @@ export interface ExitPreviewDto {
   /** Bénéficiaire du cycle en cours : sortie impossible avant son versement. */
   isCurrentBeneficiary: boolean;
   rotationCycleNumber: number | null;
-  contributionsPaid: string;
-  outstandingDebt: string;
-  amountToRefund: string;
-  amountToSettle: string;
+  contributionsPaid: number;
+  outstandingDebt: number;
+  /** Cycles non versés que le membre doit encore (tour déjà reçu). */
+  remainingCycles: number;
+  contributionAmount: number;
+  amountToRefund: number;
+  amountToSettle: number;
+  exitStatus: ExitStatus;
+  /** Règlement déjà enregistré, en attente de confirmation du caissier. */
+  pendingSettlementAmount: number;
+  cashierName: string | null;
+  depositAccount: { provider: 'MTN_MOMO' | 'ORANGE_MONEY' | null; phoneNumber: string } | null;
+}
+
+/** Règlement (dû par un partant) ou remboursement (dû à un partant). */
+export interface ExitSettlementItemDto {
+  memberId: string;
+  userId: string;
+  fullName: string | null;
+  direction: 'SETTLEMENT' | 'REFUND';
+  amount: number;
+}
+
+export interface ExitSettlementsDto {
+  canConfirm: boolean;
+  items: ExitSettlementItemDto[];
 }
 
 /** Écran 52 — miroir exact de listExitRequests. */
@@ -204,8 +227,8 @@ export interface ExitRequestRowDto {
   rotationReceived: boolean;
   /** Bénéficiaire du cycle en cours : sortie impossible avant son versement. */
   isCurrentBeneficiary: boolean;
-  amountToRefund: string;
-  amountToSettle: string;
+  amountToRefund: number;
+  amountToSettle: number;
 }
 
 export const groupsApi = {
@@ -309,4 +332,12 @@ export const groupsApi = {
   /** Décision admin sur une demande de sortie — écran 52. */
   decideExit: (groupId: string, memberId: string, approve: boolean) =>
     apiClient.post(`/groups/${groupId}/exit-decision`, { memberId, approve }),
+
+  /** Règlements / remboursements de sortie en attente du caissier. */
+  listExitSettlements: (groupId: string) =>
+    apiClient.get<ExitSettlementsDto>(`/groups/${groupId}/exit-settlements`),
+
+  /** Le caissier confirme un règlement reçu ou un remboursement versé. */
+  confirmExitSettlement: (groupId: string, memberId: string, direction: 'SETTLEMENT' | 'REFUND') =>
+    apiClient.post(`/groups/${groupId}/exit-settlements/${memberId}/confirm`, { direction }),
 };

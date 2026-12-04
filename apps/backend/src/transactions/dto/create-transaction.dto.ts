@@ -10,6 +10,7 @@ const TRANSACTION_TYPES = [
   'FEE',
   'ARREARS_DEDUCTION',
   'MEMBER_EXIT_SETTLEMENT',
+  'MEMBER_EXIT_REFUND',
 ] as const;
 
 export class CreateTransactionDto {

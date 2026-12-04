@@ -4,18 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../../src/components/AppButton';
-import { groupsApi } from '../../../src/services/endpoints/groups';
+import { groupsApi, type ExitPreviewDto } from '../../../src/services/endpoints/groups';
 import { colors, fonts, radii, spacing } from '../../../src/theme';
-
-interface ExitPreview {
-  rotationReceived: boolean;
-  isCurrentBeneficiary: boolean;
-  rotationCycleNumber: number | null;
-  contributionsPaid: string;
-  outstandingDebt: string;
-  amountToRefund: string;
-  amountToSettle: string;
-}
 
 /**
  * Écran 50 — Quitter le groupe. Montants calculés par le serveur
@@ -28,7 +18,7 @@ export default function ExitRequestScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const [preview, setPreview] = useState<ExitPreview | null>(null);
+  const [preview, setPreview] = useState<ExitPreviewDto | null>(null);
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -111,7 +101,9 @@ export default function ExitRequestScreen() {
             <Text style={styles.explain}>
               {preview?.rotationReceived
                 ? t('membersScreen.exitExplainSettle', {
-                    amount: Number(preview.amountToSettle).toLocaleString('fr-FR'),
+                    amount: preview.amountToSettle.toLocaleString('fr-FR'),
+                    cycles: preview.remainingCycles,
+                    debt: preview.outstandingDebt.toLocaleString('fr-FR'),
                   })
                 : t('membersScreen.exitExplainRefund', {
                     amount: Number(preview?.amountToRefund ?? 0).toLocaleString('fr-FR'),
