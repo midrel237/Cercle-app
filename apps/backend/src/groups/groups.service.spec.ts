@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { GroupsService } from './groups.service';
 import { PrismaService } from '../database/prisma.service';
 import { SmsService } from '../common/sms/sms.service';
+import { RotationService } from './rotation.service';
 
 /**
  * Tests du module groups — garde-fous d'administration (Phase 4) :
@@ -35,6 +36,7 @@ describe('GroupsService — membres & administration', () => {
         GroupsService,
         { provide: PrismaService, useValue: prisma },
         { provide: SmsService, useValue: sms },
+        { provide: RotationService, useValue: { payoutReadiness: jest.fn() } },
       ],
     }).compile();
     service = module.get(GroupsService);

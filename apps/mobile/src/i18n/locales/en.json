@@ -356,7 +356,16 @@
     "eventsSectionTitle": "Events",
     "openEventsCount_one": "{{count}} open pot",
     "openEventsCount_other": "{{count}} open pots",
-    "loadError": "Couldn't load the group right now. Pull to refresh."
+    "loadError": "Couldn't load the group right now. Pull to refresh.",
+    "collectedLine": "Collected: {{collected}} / {{expected}} FCFA",
+    "payoutTitle": "Turn payout",
+    "payoutReadyAll": "All contributions are in. Pay {{amount}} FCFA to {{name}}, then confirm.",
+    "payoutReadyPartial": "The due date has passed. You can pay the {{amount}} FCFA collected to {{name}}: missing contributions will be added to the late members' debt.",
+    "confirmPayoutButton": "I've paid out the pot",
+    "confirmPayoutAlertTitle": "Confirm payout?",
+    "confirmPayoutAlertBody": "Do you confirm you've paid the pot to {{name}}? The cycle will close and the next one will start. This can't be undone.",
+    "confirmPayoutAction": "Confirm",
+    "confirmPayoutError": "Couldn't confirm the payout right now. Please try again."
   },
   "groupChat": {
     "title": "Discussion",

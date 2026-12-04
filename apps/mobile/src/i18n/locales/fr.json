@@ -356,7 +356,16 @@
     "eventsSectionTitle": "Évènements",
     "openEventsCount_one": "{{count}} cagnotte ouverte",
     "openEventsCount_other": "{{count}} cagnottes ouvertes",
-    "loadError": "Impossible de charger le groupe pour l'instant. Tirez pour réessayer."
+    "loadError": "Impossible de charger le groupe pour l'instant. Tirez pour réessayer.",
+    "collectedLine": "Collecté : {{collected}} / {{expected}} FCFA",
+    "payoutTitle": "Versement du tour",
+    "payoutReadyAll": "Toutes les cotisations sont reçues. Versez {{amount}} FCFA à {{name}}, puis confirmez.",
+    "payoutReadyPartial": "L'échéance est passée. Vous pouvez verser les {{amount}} FCFA collectés à {{name}} : les cotisations manquantes seront ajoutées à la dette des membres en retard.",
+    "confirmPayoutButton": "J'ai versé la cagnotte",
+    "confirmPayoutAlertTitle": "Confirmer le versement ?",
+    "confirmPayoutAlertBody": "Confirmez-vous avoir versé la cagnotte à {{name}} ? Le cycle sera clôturé et le suivant démarrera. Cette action est définitive.",
+    "confirmPayoutAction": "Confirmer",
+    "confirmPayoutError": "Impossible de confirmer le versement pour l'instant. Réessayez."
   },
   "groupChat": {
     "title": "Discussion",

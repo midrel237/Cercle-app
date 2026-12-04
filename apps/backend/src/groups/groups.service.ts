@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from '../database/prisma.service';
 import { SmsService } from '../common/sms/sms.service';
 import { assertActiveMember, PUBLIC_USER_SELECT } from '../common/membership';
+import { RotationService } from './rotation.service';
 import { CreateGroupDto } from './dto/create-group.dto';
 import { JoinGroupDto } from './dto/join-group.dto';
 import { DecideJoinDto } from './dto/decide-join.dto';
@@ -18,6 +19,7 @@ export class GroupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly smsService: SmsService,
+    private readonly rotationService: RotationService,
   ) {}
 
   async create(userId: string, dto: CreateGroupDto) {
@@ -329,6 +331,7 @@ export class GroupsService {
       },
       contributionAmount: group.contributionAmount,
       members,
+      payout: await this.rotationService.payoutReadiness(groupId, cycle, requesterId),
     };
   }
 

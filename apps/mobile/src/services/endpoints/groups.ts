@@ -121,6 +121,29 @@ export interface CycleStatusDto {
   } | null;
   contributionAmount: string;
   members: CycleStatusMemberDto[];
+  payout?: CyclePayoutReadinessDto;
+}
+
+/** Collecte du cycle actif et droit de confirmer le versement (caissier). */
+export interface CyclePayoutReadinessDto {
+  collectedAmount: number;
+  allPaid: boolean;
+  readyForPayout: boolean;
+  canConfirmPayout: boolean;
+}
+
+/** Réponse de POST /groups/:id/cycles/:cycleId/payout. */
+export interface PayoutResultDto {
+  cycleId: string;
+  cycleNumber: number;
+  groupName: string;
+  collectedAmount: number;
+  deductedAmount: number;
+  paidOutAmount: number;
+  defaulters: { userId: string; fullName: string | null }[];
+  payoutTransactionId: string;
+  nextCycle: { id: string; cycleNumber: number; dueDate: string } | null;
+  rotationCompleted: boolean;
 }
 
 /** Message de la discussion — écran 41. */
@@ -221,6 +244,12 @@ export const groupsApi = {
   /** Statut de cotisation du cycle actif — écran 31 (détail du groupe). */
   getCycleStatus: (groupId: string) =>
     apiClient.get<CycleStatusDto>(`/groups/${groupId}/cycle-status`),
+
+  /** Le caissier confirme avoir versé la cagnotte au bénéficiaire. */
+  confirmPayout: (groupId: string, cycleId: string, reference?: string) =>
+    apiClient.post<PayoutResultDto>(`/groups/${groupId}/cycles/${cycleId}/payout`, {
+      ...(reference ? { reference } : {}),
+    }),
 
   /** Discussion du groupe — écran 41. */
   listMessages: (groupId: string, take?: number, before?: string) =>

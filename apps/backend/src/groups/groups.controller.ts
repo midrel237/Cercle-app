@@ -13,11 +13,16 @@ import { AssignCashierDto } from './dto/assign-cashier.dto';
 import { RegisterDepositAccountDto } from './dto/register-deposit-account.dto';
 import { RequestGroupExitDto } from './dto/request-exit.dto';
 import { DecideGroupExitDto } from './dto/decide-exit.dto';
+import { ConfirmPayoutDto } from './dto/confirm-payout.dto';
+import { RotationService } from './rotation.service';
 
 @UseGuards(JwtAuthGuard)
 @Controller('groups')
 export class GroupsController {
-  constructor(private readonly groupsService: GroupsService) {}
+  constructor(
+    private readonly groupsService: GroupsService,
+    private readonly rotationService: RotationService,
+  ) {}
 
   @Post()
   create(@CurrentUser() user: JwtPayload, @Body() dto: CreateGroupDto) {
@@ -72,6 +77,17 @@ export class GroupsController {
   @Post(':id/cycles/start')
   startCycles(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.groupsService.startCycles(id, user.sub);
+  }
+
+  // Le caissier confirme avoir versé la cagnotte au bénéficiaire — écran 31.
+  @Post(':id/cycles/:cycleId/payout')
+  confirmPayout(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('cycleId') cycleId: string,
+    @Body() dto: ConfirmPayoutDto,
+  ) {
+    return this.rotationService.confirmPayout(id, cycleId, user.sub, dto);
   }
 
   // Statut de cotisation de chaque membre pour le cycle actif — écran 31.

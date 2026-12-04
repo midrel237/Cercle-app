@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import { PrismaService } from '../database/prisma.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { LoansService } from '../loans/loans.service';
+import { RotationService } from '../groups/rotation.service';
 import { AddPaymentMethodDto } from './dto/add-payment-method.dto';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 import { PrepareContributionDto } from './dto/prepare-contribution.dto';
@@ -13,6 +14,7 @@ export class PaymentsService {
     @Inject('MOBILE_MONEY_AGGREGATOR') private readonly aggregator: MobileMoneyAggregator,
     private readonly transactionsService: TransactionsService,
     private readonly loansService: LoansService,
+    private readonly rotationService: RotationService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -199,6 +201,9 @@ export class PaymentsService {
       );
       if (confirmed?.type === 'LOAN_REPAYMENT') {
         await this.loansService.confirmRepayment(payload.transactionId);
+      }
+      if (confirmed?.type === 'CONTRIBUTION') {
+        await this.rotationService.onContributionConfirmed(confirmed);
       }
       return confirmed;
     }
