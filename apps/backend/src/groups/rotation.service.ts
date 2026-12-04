@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Language, LedgerTransaction } from '@prisma/client';
+import type { Language, LedgerTransaction, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ConfirmPayoutDto } from './dto/confirm-payout.dto';
@@ -39,10 +39,79 @@ export class RotationService {
     });
   }
 
-  private async confirmedContributions(cycleId: string) {
-    return this.prisma.ledgerTransaction.findMany({
-      where: { cycleId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
-      select: { userId: true, amountXaf: true },
+  /**
+   * Membres tenus de cotiser et leurs cotisations confirmées au cycle. La
+   * cotisation d'un membre parti n'est pas comptée : elle lui est
+   * remboursée à sa sortie (MEMBER_EXIT_SETTLEMENT).
+   */
+  private async collection(groupId: string, cycleId: string) {
+    const [members, contributions] = await Promise.all([
+      this.rotationMembers(groupId),
+      this.prisma.ledgerTransaction.findMany({
+        where: { cycleId, type: 'CONTRIBUTION', status: 'CONFIRMED' },
+        select: { userId: true, amountXaf: true },
+      }),
+    ]);
+    const memberIds = new Set(members.map((m) => m.userId));
+    const paid = contributions.filter((c) => memberIds.has(c.userId));
+    return { members, paid, paidUserIds: new Set(paid.map((p) => p.userId)) };
+  }
+
+  /**
+   * Le bénéficiaire du cycle en cours ne peut pas quitter le groupe avant
+   * le versement de son tour : la collecte en cours lui est destinée.
+   */
+  async assertNotCurrentBeneficiary(groupId: string, userId: string) {
+    const active = await this.prisma.cycle.findFirst({
+      where: { groupId, status: 'ACTIVE', beneficiaryUserId: userId },
+    });
+    if (active) {
+      throw new ConflictException(
+        'Ce membre est le bénéficiaire du cycle en cours : il ne peut quitter le groupe qu’après le versement de son tour.',
+      );
+    }
+  }
+
+  /**
+   * Retire de la rotation un membre qui quitte le groupe avant son tour :
+   * son cycle à venir est supprimé, les suivants avancent d'une période
+   * (numéro et échéance), et la cagnotte attendue des cycles non versés est
+   * recalculée sur les membres restants. À appeler dans la transaction qui
+   * désactive le membre, après sa désactivation.
+   */
+  async removeFromRotation(tx: Prisma.TransactionClient, groupId: string, userId: string) {
+    const group = await tx.group.findUnique({ where: { id: groupId } });
+    if (!group) return;
+
+    const ownCycle = await tx.cycle.findFirst({
+      where: { groupId, beneficiaryUserId: userId, status: 'PENDING' },
+    });
+    if (ownCycle) {
+      await tx.cycle.delete({ where: { id: ownCycle.id } });
+      const periodMs = group.periodicityDays * 24 * 3600 * 1000;
+      const later = await tx.cycle.findMany({
+        where: { groupId, cycleNumber: { gt: ownCycle.cycleNumber } },
+        orderBy: { cycleNumber: 'asc' },
+      });
+      // Ordre croissant : chaque cycle prend le numéro libéré juste avant
+      // lui, sans heurter la contrainte unique (groupId, cycleNumber).
+      for (const cycle of later) {
+        await tx.cycle.update({
+          where: { id: cycle.id },
+          data: {
+            cycleNumber: cycle.cycleNumber - 1,
+            dueDate: new Date(cycle.dueDate.getTime() - periodMs),
+          },
+        });
+      }
+    }
+
+    const remaining = await tx.groupMember.count({
+      where: { groupId, isActive: true, rotationPosition: { not: null } },
+    });
+    await tx.cycle.updateMany({
+      where: { groupId, status: { in: ['ACTIVE', 'PENDING'] } },
+      data: { expectedAmount: Number(group.contributionAmount) * remaining },
     });
   }
 
@@ -62,11 +131,7 @@ export class RotationService {
 
   /** État de collecte du cycle actif, pour l'écran 31. */
   async payoutReadiness(groupId: string, cycle: { id: string; dueDate: Date }, userId: string) {
-    const [members, paid] = await Promise.all([
-      this.rotationMembers(groupId),
-      this.confirmedContributions(cycle.id),
-    ]);
-    const paidUserIds = new Set(paid.map((p) => p.userId));
+    const { members, paid, paidUserIds } = await this.collection(groupId, cycle.id);
     const allPaid = members.every((m) => paidUserIds.has(m.userId));
     const overdue = cycle.dueDate < new Date();
     return {
@@ -91,11 +156,7 @@ export class RotationService {
       throw new BadRequestException('Ce cycle n’est pas en cours de collecte.');
     }
 
-    const [members, paid] = await Promise.all([
-      this.rotationMembers(groupId),
-      this.confirmedContributions(cycle.id),
-    ]);
-    const paidUserIds = new Set(paid.map((p) => p.userId));
+    const { members, paid, paidUserIds } = await this.collection(groupId, cycle.id);
     // Le bénéficiaire qui ne cotise pas réduit simplement sa propre cagnotte.
     const defaulters = members.filter(
       (m) => !paidUserIds.has(m.userId) && m.userId !== cycle.beneficiaryUserId,
@@ -217,11 +278,7 @@ export class RotationService {
     }
     if (cycle.status !== 'ACTIVE') return;
 
-    const [members, paid] = await Promise.all([
-      this.rotationMembers(transaction.groupId),
-      this.confirmedContributions(cycle.id),
-    ]);
-    const paidUserIds = new Set(paid.map((p) => p.userId));
+    const { members, paid, paidUserIds } = await this.collection(transaction.groupId, cycle.id);
     if (!members.every((m) => paidUserIds.has(m.userId))) return;
 
     const collected = paid.reduce((sum, p) => sum + Number(p.amountXaf), 0);
