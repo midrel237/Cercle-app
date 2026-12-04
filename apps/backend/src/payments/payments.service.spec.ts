@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { PaymentsService } from './payments.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { LoansService } from '../loans/loans.service';
+import { RotationService } from '../groups/rotation.service';
 import { PrismaService } from '../database/prisma.service';
 import { MobileMoneyAggregator } from './mobile-money-aggregator.interface';
 
@@ -14,6 +15,7 @@ describe('PaymentsService', () => {
   let aggregator: { initiateCharge: jest.Mock; verifyWebhookSignature: jest.Mock };
   let transactions: { createPending: jest.Mock; confirm: jest.Mock; markFailed: jest.Mock };
   let loans: { confirmRepayment: jest.Mock };
+  let rotation: { onContributionConfirmed: jest.Mock };
   let prisma: Record<string, unknown>;
 
   beforeEach(async () => {
@@ -27,6 +29,7 @@ describe('PaymentsService', () => {
       markFailed: jest.fn(),
     };
     loans = { confirmRepayment: jest.fn() };
+    rotation = { onContributionConfirmed: jest.fn() };
     prisma = {
       groupMember: { findUnique: jest.fn() },
       group: { findUnique: jest.fn(), findFirst: jest.fn() },
@@ -42,6 +45,7 @@ describe('PaymentsService', () => {
         { provide: 'MOBILE_MONEY_AGGREGATOR', useValue: aggregator },
         { provide: TransactionsService, useValue: transactions },
         { provide: LoansService, useValue: loans },
+        { provide: RotationService, useValue: rotation },
         { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
@@ -61,6 +65,7 @@ describe('PaymentsService', () => {
 
       expect(aggregator.verifyWebhookSignature).toHaveBeenCalledWith('{}', 'sig');
       expect(transactions.confirm).toHaveBeenCalledWith('tx1', 'tok');
+      expect(rotation.onContributionConfirmed).toHaveBeenCalledWith({ id: 'tx1', type: 'CONTRIBUTION' });
     });
 
     it('marque FAILED quand le webhook annonce un échec', async () => {
