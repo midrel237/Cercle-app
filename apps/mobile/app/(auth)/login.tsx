@@ -17,7 +17,7 @@ import { AppButton } from '../../src/components/AppButton';
 import { RotationMotif } from '../../src/components/RotationMotif';
 import { FadeIn, PopIn } from '../../src/components/motion';
 import { authApi } from '../../src/services/endpoints/auth';
-import { setStoredAccessToken, getStoredPhoneNumber } from '../../src/services/api-client';
+import { setStoredTokens, getStoredPhoneNumber } from '../../src/services/api-client';
 import { useAuthStore } from '../../src/store/auth.store';
 import { registerPushToken } from '../../src/services/push';
 import { colors, fonts, radii, spacing } from '../../src/theme';
@@ -82,7 +82,7 @@ export default function LoginScreen() {
     try {
       const { data } = await authApi.login(phoneNumber, value);
       if (data?.accessToken) {
-        await setStoredAccessToken(data.accessToken);
+        await setStoredTokens(data.accessToken, data.refreshToken);
       }
       // Hydrate le store avec le profil retourné par /auth/login.
       setUser({

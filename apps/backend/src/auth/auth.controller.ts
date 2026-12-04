@@ -10,6 +10,7 @@ import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { CreatePinDto } from './dto/create-pin.dto';
 import { LoginDto } from './dto/login.dto';
+import { RefreshTokenDto } from './dto/refresh-token.dto';
 
 const MINUTE = 60_000;
 
@@ -47,5 +48,12 @@ export class AuthController {
   @Post('login')
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  // Renouvellement silencieux des jetons pendant l'utilisation (point 7.4).
+  @Throttle({ default: { limit: 30, ttl: 15 * MINUTE } })
+  @Post('refresh')
+  refresh(@Body() dto: RefreshTokenDto) {
+    return this.authService.refresh(dto.refreshToken);
   }
 }
