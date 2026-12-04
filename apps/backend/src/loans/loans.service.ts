@@ -306,6 +306,7 @@ export class LoansService {
           currency: 'XAF',
           amountXaf: loan.amount,
           status: 'PENDING',
+          relatedLoanId: loan.id,
         },
       });
       return updated;
@@ -314,15 +315,18 @@ export class LoansService {
 
   /**
    * Écrans 65-66 — rembourser une échéance : prépare la transaction
-   * LOAN_REPAYMENT PENDING dans le ledger (paiement Mobile Money via le
-   * flux existant). L'échéance est marquée PAID à la confirmation du
-   * webhook (confirmRepayment) — jamais avant (même règle que les
-   * cotisations, §6.2).
+   * LOAN_REPAYMENT PENDING dans le ledger, rattachée au prêt
+   * (relatedLoanId). L'échéance est marquée PAID à la confirmation du
+   * webhook (confirmRepayment) — jamais avant (§6.2).
+   *
+   * Les échéances se remboursent dans l'ordre (comme le propose l'écran
+   * 64) : la confirmation solde donc toujours la plus ancienne impayée,
+   * sans avoir à rattacher la transaction à une échéance précise.
    */
   async prepareRepayment(loanId: string, userId: string, installmentNumber: number) {
     const loan = await this.prisma.loan.findUnique({
       where: { id: loanId },
-      include: { repaymentSchedule: true },
+      include: { repaymentSchedule: { orderBy: { installmentNumber: 'asc' } } },
     });
     if (!loan) throw new NotFoundException('Prêt introuvable.');
     if (loan.borrowerId !== userId) {
@@ -332,25 +336,19 @@ export class LoansService {
       throw new BadRequestException('Ce prêt n’est pas actif.');
     }
 
-    const installment = loan.repaymentSchedule.find(
-      (s) => s.installmentNumber === installmentNumber,
-    );
-    if (!installment) throw new NotFoundException('Échéance introuvable.');
-    if (installment.status === 'PAID') {
-      throw new BadRequestException('Cette échéance est déjà payée.');
+    const nextDue = loan.repaymentSchedule.find((s) => s.status !== 'PAID');
+    if (!nextDue) throw new BadRequestException('Ce prêt est entièrement remboursé.');
+    if (nextDue.installmentNumber !== installmentNumber) {
+      throw new BadRequestException(
+        `Les échéances se remboursent dans l’ordre : l’échéance ${nextDue.installmentNumber} est la prochaine due.`,
+      );
     }
 
-    // Anti-doublon : pas de remboursement PENDING en cours pour cette échéance.
     const pending = await this.prisma.ledgerTransaction.findFirst({
-      where: {
-        groupId: loan.groupId,
-        userId,
-        type: 'LOAN_REPAYMENT',
-        status: 'PENDING',
-      },
+      where: { relatedLoanId: loanId, type: 'LOAN_REPAYMENT', status: { in: ['PENDING', 'PROCESSING'] } },
     });
     if (pending) {
-      throw new BadRequestException('Un remboursement est déjà en cours.');
+      throw new BadRequestException('Un remboursement est déjà en cours pour ce prêt.');
     }
 
     return this.prisma.ledgerTransaction.create({
@@ -358,24 +356,29 @@ export class LoansService {
         groupId: loan.groupId,
         userId,
         type: 'LOAN_REPAYMENT',
-        amount: installment.amount,
+        amount: nextDue.amount,
         currency: 'XAF',
-        amountXaf: installment.amount,
+        amountXaf: nextDue.amount,
         status: 'PENDING',
+        relatedLoanId: loanId,
       },
     });
   }
 
-  /** Appelé après confirmation webhook d'un LOAN_REPAYMENT. */
+  /**
+   * Appelé une seule fois par transaction, après confirmation webhook d'un
+   * LOAN_REPAYMENT (TransactionsService.confirm est idempotent). Solde la
+   * plus ancienne échéance impayée du prêt rattaché à la transaction.
+   */
   async confirmRepayment(transactionId: string) {
     const tx = await this.prisma.ledgerTransaction.findUnique({
       where: { id: transactionId },
     });
-    if (!tx || tx.type !== 'LOAN_REPAYMENT') return null;
+    if (!tx || tx.type !== 'LOAN_REPAYMENT' || !tx.relatedLoanId) return null;
+    const loanId = tx.relatedLoanId;
 
-    // Première échéance non payée du prêt de cet emprunteur (ordre croissant).
     const schedule = await this.prisma.loanRepaymentSchedule.findFirst({
-      where: { status: { in: ['PENDING', 'LATE'] }, loan: { borrowerId: tx.userId } },
+      where: { loanId, status: { in: ['PENDING', 'LATE'] } },
       orderBy: { installmentNumber: 'asc' },
     });
     if (!schedule) return null;
@@ -385,13 +388,12 @@ export class LoansService {
       data: { status: 'PAID', paidAt: new Date() },
     });
 
-    // Dernière échéance soldée → prêt REPAID.
     const remaining = await this.prisma.loanRepaymentSchedule.count({
-      where: { loanId: schedule.loanId, status: { in: ['PENDING', 'LATE'] } },
+      where: { loanId, status: { in: ['PENDING', 'LATE'] } },
     });
     if (remaining === 0) {
       await this.prisma.loan.update({
-        where: { id: schedule.loanId },
+        where: { id: loanId },
         data: { status: 'REPAID' },
       });
     }

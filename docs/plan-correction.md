@@ -112,24 +112,45 @@ Prérequis pour l'étape 2 (le versement de tour réutilisera le même
 principe de traçage). À faire avant d'ajouter de nouvelles transactions
 liées à un prêt.
 
-- [ ] **1.1** Renseigner `LedgerTransaction.relatedLoanId` à la création de
+- [x] **1.1** Renseigner `LedgerTransaction.relatedLoanId` à la création de
   `LOAN_DISBURSEMENT` (`loans.service.ts:294`) et `LOAN_REPAYMENT`
   (`loans.service.ts:350`).
 
-- [ ] **1.2** Réécrire `LoansService.confirmRepayment`
+- [x] **1.2** Réécrire `LoansService.confirmRepayment`
   (`loans.service.ts:364`) pour retrouver l'échéance via `tx.relatedLoanId`
   plutôt que par une recherche heuristique « premier prêt impayé de cet
   emprunteur » — élimine le risque de solder la mauvaise échéance quand un
   utilisateur a plusieurs prêts actifs dans des groupes différents.
 
-- [ ] **1.3** Scoper par `loanId` le garde-fou anti-doublon de
+- [x] **1.3** Scoper par `loanId` le garde-fou anti-doublon de
   `prepareRepayment` (`loans.service.ts:338`), actuellement filtré
   uniquement par `userId` + `type` (bloque à tort un remboursement sur un
   second prêt si un autre est déjà `PENDING`).
 
-- [ ] **1.4** Ajouter un test Jest reproduisant le scénario « un emprunteur
+- [x] **1.4** Ajouter un test Jest reproduisant le scénario « un emprunteur
   a deux prêts actifs dans deux groupes, rembourse le second » — doit
   échouer avant 1.1-1.3, passer après.
+
+- [x] **1.5 — Découvert pendant la correction : webhooks rejoués.**
+  `TransactionsService.confirm` réécrivait le statut à chaque appel : un
+  webhook CinetPay reçu deux fois soldait **deux** échéances pour un seul
+  paiement. `confirm` et `markFailed` ne modifient plus qu'une transaction
+  encore `PENDING`/`PROCESSING` (renvoient `null` sinon), et un échec
+  tardif ne peut plus annuler une transaction confirmée. Indispensable
+  avant l'étape 2 (sinon versement de tour en double).
+
+Choix retenu pour 1.2 : les échéances se remboursent **dans l'ordre**
+(c'est déjà ce que propose l'écran 64). La confirmation solde la plus
+ancienne échéance impayée du prêt rattaché — pas de migration nécessaire.
+
+Restent ouverts (reportés en étape 7) : un remboursement `PENDING` jamais
+résolu (paiement abandonné sans webhook d'échec) bloque les suivants ; le
+montant payé n'est pas revérifié auprès de CinetPay à la confirmation.
+Les transactions `LOAN_REPAYMENT` créées avant ce correctif (sans
+`relatedLoanId`) ne seront plus rattachées : à purger en base de dev.
+
+Tests : `loans.service.spec.ts` (remboursements),
+`transactions.service.spec.ts`, `payments.service.spec.ts`.
 
 ---
 
@@ -276,6 +297,9 @@ disponibles (cf. README, "Étapes suivantes" #2).
   `refreshToken` (30 j) est émis : à l'expiration de l'access token
   (15 min), le mobile doit repasser par le PIN. Ajouter la route de
   renouvellement ou cesser d'émettre le refresh token.
+- [ ] **7.5** Expirer les transactions `PENDING` sans webhook (paiement
+  abandonné) et revérifier le montant auprès de l'API CinetPay
+  (`/v2/payment/check`) avant de confirmer.
 - [ ] **7.3** Optimiser le cron de retards (`notifications.service.ts:49`)
   si le nombre de groupes actifs devient significatif (actuellement O(n)
   requêtes par cycle en retard — acceptable à l'échelle MVP).
@@ -287,7 +311,7 @@ disponibles (cf. README, "Étapes suivantes" #2).
 | Étape | Thème | Bloquant pour | Statut |
 |---|---|---|---|
 | 0 | Sécurité & quick wins | — | Fait (branche `fix/backend-step0-security`) |
-| 1 | Traçage prêt ↔ transaction | Étape 2 (pattern réutilisé) | À faire |
+| 1 | Traçage prêt ↔ transaction | Étape 2 (pattern réutilisé) | Fait (branche `fix/backend-step1-loan-tracing`) |
 | 2 | Versement de tour de rotation | Étape 3 | À faire |
 | 3 | Dette & déduction d'arrérages | — | À faire |
 | 4 | Versement de cagnotte événement | — | À faire |

@@ -2,7 +2,9 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { assertActiveMember, PUBLIC_USER_SELECT } from '../common/membership';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
-import type { TransactionType } from '@prisma/client';
+import type { TransactionStatus, TransactionType } from '@prisma/client';
+
+const OPEN_STATUSES: TransactionStatus[] = ['PENDING', 'PROCESSING'];
 
 /**
  * Le ledger est APPEND-ONLY : on ne modifie jamais une ligne existante pour
@@ -27,18 +29,28 @@ export class TransactionsService {
     });
   }
 
+  /**
+   * Idempotent : seule une transaction encore en attente est confirmée. Un
+   * webhook rejoué renvoie null, ce qui évite de rejouer les effets
+   * (échéance de prêt soldée deux fois, versement de tour en double).
+   */
   async confirm(transactionId: string, externalReference: string) {
-    return this.prisma.ledgerTransaction.update({
-      where: { id: transactionId },
+    const { count } = await this.prisma.ledgerTransaction.updateMany({
+      where: { id: transactionId, status: { in: OPEN_STATUSES } },
       data: { status: 'CONFIRMED', externalReference, confirmedAt: new Date() },
     });
+    if (count === 0) return null;
+    return this.prisma.ledgerTransaction.findUnique({ where: { id: transactionId } });
   }
 
+  /** Un échec tardif ne peut pas annuler une transaction déjà confirmée. */
   async markFailed(transactionId: string) {
-    return this.prisma.ledgerTransaction.update({
-      where: { id: transactionId },
+    const { count } = await this.prisma.ledgerTransaction.updateMany({
+      where: { id: transactionId, status: { in: OPEN_STATUSES } },
       data: { status: 'FAILED' },
     });
+    if (count === 0) return null;
+    return this.prisma.ledgerTransaction.findUnique({ where: { id: transactionId } });
   }
 
   async historyForGroup(groupId: string, requesterId: string) {

@@ -95,6 +95,18 @@ describe('PaymentsService', () => {
 
       expect(loans.confirmRepayment).toHaveBeenCalledWith('tx3');
     });
+
+    it('ne solde pas une seconde échéance quand le webhook est rejoué', async () => {
+      transactions.confirm.mockResolvedValue(null);
+
+      await service.handleWebhook('{}', 'sig', {
+        transactionId: 'tx3',
+        externalReference: 'tok3',
+        status: 'confirmed',
+      });
+
+      expect(loans.confirmRepayment).not.toHaveBeenCalled();
+    });
   });
 
   describe('prepareContribution — garde-fous', () => {
