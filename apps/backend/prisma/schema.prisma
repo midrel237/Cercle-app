@@ -241,6 +241,8 @@ model GroupMember {
   cashierOfGroup Group? @relation("GroupCashier")
 
   @@unique([groupId, userId])
+  /// Demandes d'adhésion en attente par groupe (écran 47).
+  @@index([groupId, joinStatus])
   @@map("group_members")
 }
 
