@@ -16,7 +16,6 @@ import { DecideGroupExitDto } from './dto/decide-exit.dto';
 import { ConfirmPayoutDto } from './dto/confirm-payout.dto';
 import { ConfirmExitSettlementDto } from './dto/confirm-exit-settlement.dto';
 import { DeclareDebtPaymentDto } from './dto/declare-debt-payment.dto';
-import { DecideDebtPaymentDto } from './dto/decide-debt-payment.dto';
 import { RotationService } from './rotation.service';
 import { DebtService } from './debt.service';
 
@@ -221,23 +220,6 @@ export class GroupsController {
     @Body() dto: DeclareDebtPaymentDto,
   ) {
     return this.debtService.declarePayment(id, user.sub, dto.amount);
-  }
-
-  // Paiements de dette déclarés, en attente du caissier.
-  @Get(':id/debt/payments')
-  listDebtPayments(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
-    return this.debtService.listPending(id, user.sub);
-  }
-
-  // Le caissier confirme (ou rejette) un paiement de dette déclaré.
-  @Post(':id/debt/payments/:transactionId/decision')
-  decideDebtPayment(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-    @Param('transactionId') transactionId: string,
-    @Body() dto: DecideDebtPaymentDto,
-  ) {
-    return this.debtService.decide(id, transactionId, user.sub, dto.received);
   }
 
   // Règlements / remboursements de sortie en attente du caissier.

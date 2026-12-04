@@ -70,7 +70,9 @@ export const transactionsApi = {
 
 export const usersApi = {
   /** Écran 72 — profil & fiabilité (score, groupes actifs, moyens de paiement). */
-  getProfile: () => apiClient.get<UserProfileDto>('/users/me'),
+  /** `skipRefresh` : restauration de session au lancement (le PIN prime). */
+  getProfile: (options?: { skipRefresh?: boolean }) =>
+    apiClient.get<UserProfileDto>('/users/me', options),
 
   /** Écran 73 — modifier le profil (nom, langue). PATCH /users/me. */
   updateProfile: (data: { fullName?: string; language?: 'FR' | 'EN' }) =>

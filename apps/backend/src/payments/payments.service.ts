@@ -170,7 +170,17 @@ export class PaymentsService {
     });
   }
 
+  /**
+   * Collecte in-app via CinetPay. Désactivée par défaut (point 7.6) : les
+   * membres paient directement le caissier. Réactivable avec
+   * CINETPAY_ENABLED=true (l'argent arrive alors sur le compte marchand).
+   */
   async initiate(userPhoneNumber: string, dto: InitiatePaymentDto) {
+    if (process.env.CINETPAY_ENABLED !== 'true') {
+      throw new BadRequestException(
+        'Le paiement in-app est désactivé : payez le caissier puis déclarez votre paiement.',
+      );
+    }
     const result = await this.aggregator.initiateCharge({
       provider: dto.provider,
       phoneNumber: userPhoneNumber,

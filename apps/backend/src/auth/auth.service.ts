@@ -196,6 +196,32 @@ export class AuthService {
     };
   }
 
+  /**
+   * Point 7.4 — renouvelle la paire de jetons à partir du refresh token
+   * (rotation : un nouveau refresh token est émis à chaque appel). Signé
+   * avec un secret distinct : un access token ne peut pas servir ici.
+   * Le mobile ne s'en sert qu'en cours d'utilisation (401 sur une
+   * requête) : le PIN reste demandé à chaque ouverture de l'app.
+   */
+  async refresh(refreshToken: string) {
+    let payload: { sub: string };
+    try {
+      payload = await this.jwt.verifyAsync<{ sub: string }>(refreshToken, {
+        secret: process.env.JWT_REFRESH_SECRET,
+      });
+    } catch {
+      throw new UnauthorizedException('Session expirée : reconnectez-vous avec votre code PIN.');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, phoneNumber: true, pinHash: true },
+    });
+    if (!user?.pinHash) {
+      throw new UnauthorizedException('Session expirée : reconnectez-vous avec votre code PIN.');
+    }
+    return this.issueTokens(user.id, user.phoneNumber);
+  }
+
   private async issueTokens(userId: string, phoneNumber: string) {
     const payload = { sub: userId, phoneNumber };
     const accessToken = await this.jwt.signAsync(payload, {

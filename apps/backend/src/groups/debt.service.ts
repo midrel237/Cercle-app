@@ -9,9 +9,9 @@ import {
 import { Cron } from '@nestjs/schedule';
 import type { Language } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { PUBLIC_USER_SELECT } from '../common/membership';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RotationService } from './rotation.service';
+import { CashierService } from './cashier.service';
 
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 const tr = (language: Language, fr: string, en: string) => (language === 'FR' ? fr : en);
@@ -36,6 +36,7 @@ export class DebtService {
     private readonly prisma: PrismaService,
     private readonly rotationService: RotationService,
     private readonly notifications: NotificationsService,
+    private readonly cashier: CashierService,
   ) {}
 
   private async activeMember(groupId: string, userId: string) {
@@ -57,16 +58,9 @@ export class DebtService {
   /** Le demandeur, sa dette et le compte du caissier à payer. */
   async summary(groupId: string, userId: string) {
     const member = await this.activeMember(groupId, userId);
-    const [pending, group] = await Promise.all([
+    const [pending, account] = await Promise.all([
       this.pendingPayments(groupId, userId),
-      this.prisma.group.findUnique({
-        where: { id: groupId },
-        select: {
-          depositAccountProvider: true,
-          depositAccountPhoneNumber: true,
-          cashierMember: { select: { user: { select: PUBLIC_USER_SELECT } } },
-        },
-      }),
+      this.cashier.account(groupId),
     ]);
     const outstandingDebt = Number(member.outstandingDebt);
     const pendingAmount = pending.reduce((sum, t) => sum + Number(t.amount), 0);
@@ -78,10 +72,7 @@ export class DebtService {
         outstandingDebt > 0 &&
         pending.length === 0 &&
         (member.exitStatus === 'NONE' || member.exitStatus === 'REJECTED'),
-      cashierName: group?.cashierMember?.user.fullName ?? null,
-      depositAccount: group?.depositAccountPhoneNumber
-        ? { provider: group.depositAccountProvider, phoneNumber: group.depositAccountPhoneNumber }
-        : null,
+      ...account,
     };
   }
 
@@ -115,45 +106,18 @@ export class DebtService {
         currency: 'XAF',
         status: 'PENDING',
       },
-      include: { user: { select: PUBLIC_USER_SELECT }, group: { select: { name: true } } },
+      include: { user: { select: { fullName: true } }, group: { select: { name: true } } },
     });
 
-    for (const confirmer of await this.confirmers(groupId)) {
-      await this.notifications.create(
-        confirmer.userId,
-        'GROUP_ACTIVITY',
-        tr(confirmer.language, 'Paiement de dette à confirmer', 'Debt payment to confirm'),
-        tr(
-          confirmer.language,
-          `${payment.user.fullName ?? 'Un membre'} déclare vous avoir versé ${fcfa(value)} pour régulariser sa dette dans « ${payment.group.name} ». Confirmez la réception dans l'app.`,
-          `${payment.user.fullName ?? 'A member'} says they paid you ${fcfa(value)} to settle their debt in "${payment.group.name}". Confirm receipt in the app.`,
-        ),
-      );
-    }
+    await this.cashier.notify(groupId, (lang) => ({
+      title: tr(lang, 'Paiement de dette à confirmer', 'Debt payment to confirm'),
+      body: tr(
+        lang,
+        `${payment.user.fullName ?? 'Un membre'} déclare vous avoir versé ${fcfa(value)} pour régulariser sa dette dans « ${payment.group.name} ». Confirmez la réception dans l'app.`,
+        `${payment.user.fullName ?? 'A member'} says they paid you ${fcfa(value)} to settle their debt in "${payment.group.name}". Confirm receipt in the app.`,
+      ),
+    }));
     return { transactionId: payment.id, amount: value };
-  }
-
-  /** Paiements de dette déclarés, en attente du caissier. */
-  async listPending(groupId: string, requesterId: string) {
-    await this.activeMember(groupId, requesterId);
-    const [rows, canConfirm] = await Promise.all([
-      this.prisma.ledgerTransaction.findMany({
-        where: { groupId, type: 'ARREARS_PAYMENT', status: 'PENDING' },
-        include: { user: { select: PUBLIC_USER_SELECT } },
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.rotationService.canConfirmPayout(groupId, requesterId),
-    ]);
-    return {
-      canConfirm,
-      items: rows.map((r) => ({
-        transactionId: r.id,
-        userId: r.userId,
-        fullName: r.user.fullName,
-        amount: Number(r.amount),
-        declaredAt: r.createdAt,
-      })),
-    };
   }
 
   /**
@@ -262,36 +226,17 @@ export class DebtService {
     for (const [groupId, { name, debtors: list }] of byGroup) {
       const total = list.reduce((sum, d) => sum + d.debt, 0);
       const detail = list.map((d) => `${d.name} (${fcfa(d.debt)})`).join(', ');
-      for (const confirmer of await this.confirmers(groupId)) {
-        await this.notifications.create(
-          confirmer.userId,
-          'GROUP_ACTIVITY',
-          tr(confirmer.language, 'Dettes en cours', 'Outstanding debts'),
-          tr(
-            confirmer.language,
-            `« ${name} » : ${fcfa(total)} de dettes non réglées — ${detail}.`,
-            `"${name}": ${fcfa(total)} of unpaid debts — ${detail}.`,
-          ),
-        );
-      }
+      await this.cashier.notify(groupId, (lang) => ({
+        title: tr(lang, 'Dettes en cours', 'Outstanding debts'),
+        body: tr(
+          lang,
+          `« ${name} » : ${fcfa(total)} de dettes non réglées — ${detail}.`,
+          `"${name}": ${fcfa(total)} of unpaid debts — ${detail}.`,
+        ),
+      }));
     }
     if (byGroup.size > 0) {
       this.logger.log(`Relance des dettes : ${byGroup.size} groupe(s) concerné(s).`);
     }
-  }
-
-  /** Qui confirme les paiements : le caissier actif, sinon les admins. */
-  private async confirmers(groupId: string): Promise<{ userId: string; language: Language }[]> {
-    const group = await this.prisma.group.findUnique({
-      where: { id: groupId },
-      select: { cashierMember: { include: { user: { select: { language: true } } } } },
-    });
-    const cashier = group?.cashierMember;
-    if (cashier?.isActive) return [{ userId: cashier.userId, language: cashier.user.language }];
-    const admins = await this.prisma.groupMember.findMany({
-      where: { groupId, isActive: true, role: 'ADMIN' },
-      include: { user: { select: { language: true } } },
-    });
-    return admins.map((a) => ({ userId: a.userId, language: a.user.language }));
   }
 }

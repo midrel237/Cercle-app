@@ -22,8 +22,10 @@ titulaire des comptes (Expo, Firebase, Apple, hébergeur, CinetPay…).
    - `DATABASE_URL`, `NODE_ENV=production`, `PORT` ;
    - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` — **obligatoires**,
      longues et aléatoires (`openssl rand -base64 48`), différentes ;
-   - `CINETPAY_*` (dont `CINETPAY_NOTIFY_URL` = URL publique HTTPS de
-     `/api/v1/payments/webhook`) ;
+   - `CINETPAY_*` : **inutiles** tant que le paiement in-app est désactivé
+     (point 7.6 : les membres paient le caissier). Pour le réactiver :
+     `CINETPAY_ENABLED=true` + clés + `CINETPAY_NOTIFY_URL` (URL publique
+     HTTPS de `/api/v1/payments/webhook`) ;
    - `DIDIT_*` (KYC) ;
    - `SMS_PROVIDER=termii`, `TERMII_API_KEY`, `TERMII_SENDER_ID`
      (Sender ID approuvé) — en `console`, aucun SMS (ni OTP) n'est envoyé ;
@@ -71,6 +73,7 @@ Builds : `eas build --profile preview --platform android` (APK de test),
 
 ## 4. Points encore ouverts avant un lancement public
 
-Cf. `docs/plan-correction.md`, étape 7 — notamment **7.6** (CinetPay
-encaisse sur le compte marchand de Cercle, contraire à l'Option A) et
-**7.5** (vérification du montant auprès de CinetPay).
+Cf. `docs/plan-correction.md`, étape 7 : **7.1** (prestataire carte pour
+la diaspora, à choisir). Chaque caissier doit enregistrer son compte de
+dépôt (écran « Compte de dépôt du groupe ») : sans lui, les membres ne
+peuvent pas déclarer de paiement.

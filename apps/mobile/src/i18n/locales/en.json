@@ -380,11 +380,17 @@
     "exitSettlementConfirmError": "Couldn't confirm right now. Please try again.",
     "myDebtTitle": "You owe {{amount}} FCFA to the group",
     "myDebtText": "Contributions missed on turns already paid out. Tap to settle with the cashier.",
-    "debtPaymentsTitle": "Debt payments to confirm",
-    "debtPaymentLine": "{{name}} says they paid you {{amount}} FCFA.",
     "debtNotReceived": "Not received",
-    "debtAlertReceived": "Do you confirm you received {{amount}} FCFA from {{name}}? Their debt will be reduced accordingly.",
-    "debtAlertRejected": "Do you confirm you did NOT receive {{amount}} FCFA from {{name}}? Their declaration will be cancelled."
+    "pendingPaymentsTitle": "Payments to confirm",
+    "pendingPayment_CONTRIBUTION": "{{name}} says they paid their cycle {{cycle}} contribution: {{amount}} FCFA.",
+    "pendingPayment_EVENT_CONTRIBUTION": "{{name}} says they paid {{amount}} FCFA to a pot.",
+    "pendingPayment_LOAN_REPAYMENT": "{{name}} says they repaid {{amount}} FCFA of their loan.",
+    "pendingPayment_ARREARS_PAYMENT": "{{name}} says they paid {{amount}} FCFA of debt.",
+    "pendingPayment_LOAN_DISBURSEMENT": "Loan granted to {{name}}: {{amount}} FCFA to pay them.",
+    "paymentConfirmPaidOut": "I paid the loan",
+    "paymentAlertReceived": "Do you confirm you received {{amount}} FCFA from {{name}}?",
+    "paymentAlertRejected": "Do you confirm you did NOT receive {{amount}} FCFA from {{name}}? Their declaration will be cancelled.",
+    "paymentAlertPaidOut": "Do you confirm you paid {{amount}} FCFA to {{name}}?"
   },
   "groupChat": {
     "title": "Discussion",
@@ -396,15 +402,6 @@
     "sendError": "Couldn't send the message right now. Please try again."
   },
   "payment": {
-    "pin": {
-      "title": "Confirm the payment",
-      "subtitle": "Enter your Mobile Money secret code to confirm the payment of {{amount}} FCFA to CERCLE.",
-      "pinLabel": "Operator secret code",
-      "hint": "The code stays between you and your operator — Cercle never stores it. You'll also confirm on your phone.",
-      "confirmButton": "Validate",
-      "loadError": "Couldn't load the contribution amount.",
-      "prepareError": "Couldn't prepare the payment right now. Please try again."
-    },
     "processing": {
       "title": "Confirming…",
       "subtitle": "Waiting for {{provider}} validation. Please keep the app open.",
@@ -459,6 +456,23 @@
       "dateLabel": "Date",
       "shareButton": "Share the receipt",
       "doneButton": "Done"
+    },
+    "declare": {
+      "title_contribution": "Pay my contribution",
+      "title_event": "Contribute to the pot",
+      "title_loan": "Repay my installment",
+      "amountLabel": "Amount to pay",
+      "step1": "1. Send this amount to {{name}}, the group's cashier, on the deposit account:",
+      "step2": "2. Once the transfer is done from your phone, declare it below.",
+      "hint": "Cercle never holds the money: it goes straight to the cashier, who will confirm receipt in the app.",
+      "declareButton": "I paid the cashier",
+      "sending": "Sending…",
+      "alertTitle": "Declare the payment?",
+      "alertBody": "Do you confirm you sent {{amount}} to the cashier?",
+      "doneTitle": "Payment declared",
+      "doneText": "{{name}} will confirm receiving {{amount}}. You will be notified.",
+      "loadError": "Couldn't load the payment details.",
+      "declareError": "Couldn't declare the payment right now. Please try again."
     }
   },
   "membersScreen": {
@@ -604,8 +618,6 @@
     "contributionsSection": "Contributions",
     "waitingLabel": "Waiting",
     "contributeButton": "Contribute — {{amount}} FCFA",
-    "paying": "Preparing the payment…",
-    "contributeError": "Couldn't prepare the contribution right now. Please try again.",
     "closeButton": "Close the pot",
     "closeAlertTitle": "Close the pot?",
     "closeAlertBody": "No more contributions will be accepted. The cashier will then pay the collected amount to the beneficiary.",
@@ -700,9 +712,8 @@
     "installmentAmountTitle": "Installment amount",
     "repayLoanRef": "Loan",
     "repayMethodLabel": "Pay with",
-    "repayMethodMomo": "MTN MoMo",
+    "repayMethodMomo": "To the cashier",
     "repayConfirmButton": "Repay {{amount}} FCFA",
-    "repayError": "Couldn't prepare the repayment right now. Please try again.",
     "repaymentConfirmedTitle": "Repayment confirmed",
     "repaymentConfirmedSubtitle": "{{amount}} FCFA were transferred successfully. {{remaining}} installment(s) left on this loan.",
     "viewLoanButton": "View the loan"
@@ -725,7 +736,8 @@
     "statementEmpty": "No confirmed transaction for this group.",
     "statementTotal": "Total traced",
     "shareButton": "Share",
-    "downloadPdfButton": "Download the PDF"
+    "downloadPdfButton": "Download the PDF",
+    "confirmedByCashier": "Confirmed by the cashier"
   },
   "notificationsScreen": {
     "title": "Notifications",
@@ -835,5 +847,63 @@
     "declareAlertBody": "Do you confirm you paid {{amount}} to the cashier?",
     "loadError": "Couldn't load your debt right now.",
     "declareError": "Couldn't declare the payment right now. Please try again."
+  },
+  "createGroupSummary": {
+    "title": "Group created!",
+    "subtitle": "Check the group rules, then invite your members.",
+    "summaryName": "Name",
+    "summaryAmount": "Contribution",
+    "summaryMode": "Mode",
+    "summaryMembers": "Members",
+    "summaryPenalty": "Late penalty",
+    "summaryPenaltyNone": "None",
+    "summaryDiaspora": "Open to the diaspora",
+    "startButton": "Go to the group"
+  },
+  "createGroupInvite": {
+    "codeLabel": "Invitation code",
+    "subtitle": "Share this code: your relatives use it to ask to join the group.",
+    "shareLabel": "Share the code",
+    "shareMessage": "Join my savings group on Cercle with the code {{code}}.",
+    "loadError": "Couldn't load the group right now."
+  },
+  "groupSettings": {
+    "title": "Group rules",
+    "rulesSection": "Rules",
+    "amountLabel": "Contribution",
+    "amountValue": "{{amount}} FCFA",
+    "periodicityLabel": "Frequency",
+    "penaltyLabel": "Late penalty",
+    "penaltyNone": "None",
+    "interestLabel": "Loan interest rate",
+    "interestValue": "{{rate}} %",
+    "diasporaLabel": "Open to the diaspora",
+    "diasporaYes": "Yes",
+    "diasporaNo": "No",
+    "administrationSection": "Administration",
+    "cashierLabel": "Cashier",
+    "cashierNone": "Not assigned",
+    "depositAccountLabel": "Deposit account",
+    "depositNone": "Not registered",
+    "closeGroupLabel": "Close the group",
+    "closeGroupAlertTitle": "Closing the group",
+    "closeGroupHint": "The group closes automatically at the end of the last rotation cycle.",
+    "notAdminHint": "Only the admin can change the group rules."
+  },
+  "securityScreen": {
+    "title": "Security",
+    "changePinLabel": "Change my PIN",
+    "changePinHint": "A verification code will be sent to you by SMS.",
+    "changePinSending": "Sending the code…",
+    "changePinError": "Couldn't send the code right now. Please try again.",
+    "biometricLabel": "Biometric login",
+    "biometricOn": "Enabled on this device",
+    "biometricOff": "Disabled",
+    "devicesSection": "Connected devices",
+    "thisDevice": "This device",
+    "active": "Active",
+    "disconnectAllLabel": "Sign out other devices",
+    "disconnectAlertTitle": "Other devices",
+    "disconnectAlertBody": "Only this device is signed in to your account."
   }
 }

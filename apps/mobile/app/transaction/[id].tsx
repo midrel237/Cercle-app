@@ -74,13 +74,19 @@ export default function TransactionDetailScreen() {
   }, [id, t]);
 
   const amountNum = Number(tx?.amount ?? 0);
+  // Point 7.6 : un paiement confirmé par le caissier n'a pas de référence
+  // opérateur (référence technique `cashier:<id>`).
+  const confirmedByCashier = tx?.externalReference?.startsWith('cashier:') ?? false;
+  const reference = confirmedByCashier
+    ? (tx?.id ?? '').slice(0, 8).toUpperCase()
+    : (tx?.externalReference ?? (tx?.id ?? '').slice(0, 8).toUpperCase());
 
   const handleShare = () => {
     if (!tx) return;
     Share.share({
       message: `Cercle — ${TYPE_LABEL[tx.type] ?? tx.type} de ${amountNum.toLocaleString('fr-FR')} FCFA · ${
         tx.groupName ?? ''
-      } · Réf. ${tx.externalReference ?? tx.id.slice(0, 8).toUpperCase()}`,
+      } · Réf. ${reference}${confirmedByCashier ? ` · ${t('historyScreen.confirmedByCashier')}` : ''}`,
     });
   };
 
@@ -125,7 +131,13 @@ export default function TransactionDetailScreen() {
               <View style={[styles.cardRow, styles.cardRowBorder]}>
                 <Text style={styles.cardLabel}>{t('historyScreen.methodLabel')}</Text>
                 <Text style={styles.cardValue}>
-                  {tx.provider === 'MTN_MOMO' ? 'MTN MoMo' : tx.provider === 'ORANGE_MONEY' ? 'Orange Money' : '—'}
+                  {confirmedByCashier
+                    ? t('historyScreen.confirmedByCashier')
+                    : tx.provider === 'MTN_MOMO'
+                      ? 'MTN MoMo'
+                      : tx.provider === 'ORANGE_MONEY'
+                        ? 'Orange Money'
+                        : '—'}
                 </Text>
               </View>
               <View style={[styles.cardRow, styles.cardRowBorder]}>
@@ -134,7 +146,7 @@ export default function TransactionDetailScreen() {
               </View>
               <View style={[styles.cardRow, styles.cardRowBorder]}>
                 <Text style={styles.cardLabel}>{t('historyScreen.operatorRefLabel')}</Text>
-                <Text style={styles.cardValue}>{tx.externalReference ?? '—'}</Text>
+                <Text style={styles.cardValue}>{reference || '—'}</Text>
               </View>
             </View>
           </>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -78,15 +78,13 @@ export default function PaymentReceiptScreen() {
         minute: '2-digit',
       });
 
+  // Point 7.2 : partage natif d'un récapitulatif texte du reçu.
   const handleShare = () => {
-    // TODO: expo-sharing / Share natif avec un récapitulatif texte ou PDF.
-    // MVP : retour au groupe — le partage natif sera branché avec le
-    // module de génération de reçu PDF (écran 69, relevé).
-    if (groupId) {
-      router.replace({ pathname: '/group/[id]', params: { id: groupId } });
-    } else {
-      router.replace('/(tabs)');
-    }
+    Share.share({
+      message: `Cercle — ${t('payment.receipt.title')} : ${Number(amount).toLocaleString('fr-FR')} FCFA · ${
+        PROVIDER_LABEL[provider] ?? provider
+      } · Réf. ${reference} · ${dateLabel}`,
+    });
   };
 
   return (

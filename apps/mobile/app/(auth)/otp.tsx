@@ -7,7 +7,7 @@ import { AppButton } from '../../src/components/AppButton';
 import { RotationMotif } from '../../src/components/RotationMotif';
 import { FadeIn, PopIn } from '../../src/components/motion';
 import { authApi } from '../../src/services/endpoints/auth';
-import { setStoredAccessToken, setStoredPhoneNumber } from '../../src/services/api-client';
+import { setStoredTokens, setStoredPhoneNumber } from '../../src/services/api-client';
 import { useAuthStore } from '../../src/store/auth.store';
 import { colors, fonts, radii, spacing } from '../../src/theme';
 
@@ -52,7 +52,7 @@ export default function OtpScreen() {
     try {
       const { data } = await authApi.verifyOtp(phoneNumber, value);
       if (data?.accessToken) {
-        await setStoredAccessToken(data.accessToken);
+        await setStoredTokens(data.accessToken, data.refreshToken);
       }
       setPhoneNumber(phoneNumber);
       // Persisté pour le login PIN-first de la prochaine session.

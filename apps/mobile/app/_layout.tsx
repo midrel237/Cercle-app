@@ -73,7 +73,7 @@ export default function RootLayout() {
         // Token present : verifier qu'il est encore valide cote backend et
         // hydrater le store (id, fullName, kycStatus). 401 = token expire
         // → flux d'auth normal (le token reste en place, inoffensif).
-        const { data } = await usersApi.getProfile();
+        const { data } = await usersApi.getProfile({ skipRefresh: true });
         if (data?.id) {
           setUser({
             id: data.id,

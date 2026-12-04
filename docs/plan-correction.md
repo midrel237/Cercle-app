@@ -308,32 +308,36 @@ Au passage : la déconnexion purge désormais le jeton d'accès stocké
 
 ---
 
-## Étape 7 — Finitions mineures
+## Étape 7 — Finitions mineures — LARGEMENT FAIT
 
 À caser au fil des PR précédentes, sans ordre imposé entre elles.
 
 - [ ] **7.1** Tokenisation carte réelle plutôt que `tok_${Date.now()}`
   (`payment/add-method.tsx:73`) — dépend du choix d'agrégateur carte pour
-  la diaspora (hors scope CinetPay Mobile Money).
-- [ ] **7.2** Partage natif du reçu (`payment/receipt.tsx:82`,
-  `expo-sharing`).
-- [ ] **7.4** Aucun endpoint `/auth/refresh` n'existe alors qu'un
-  `refreshToken` (30 j) est émis : à l'expiration de l'access token
-  (15 min), le mobile doit repasser par le PIN. Ajouter la route de
-  renouvellement ou cesser d'émettre le refresh token.
-- [ ] **7.5** Expirer les transactions `PENDING` sans webhook (paiement
-  abandonné) et revérifier le montant auprès de l'API CinetPay
-  (`/v2/payment/check`) avant de confirmer.
-- [ ] **7.6 — À arbitrer (produit/juridique)** : l'intégration CinetPay
-  actuelle encaisse les cotisations sur le **compte marchand de Cercle**
-  (`CINETPAY_SITE_ID`), alors que l'Option A prévoit que la plateforme ne
-  détient jamais les fonds (compte de dépôt du caissier). Soit les
-  cotisations sont reversées automatiquement au caissier (API de
-  transfert), soit le paiement in-app est remplacé par un paiement direct
-  au compte du caissier, déclaré puis confirmé.
-- [ ] **7.3** Optimiser le cron de retards (`notifications.service.ts:49`)
-  si le nombre de groupes actifs devient significatif (actuellement O(n)
-  requêtes par cycle en retard — acceptable à l'échelle MVP).
+  la diaspora. Bloqué tant que ce choix n'est pas fait.
+- [x] **7.2** Partage natif du reçu (`payment/receipt.tsx`, `Share` de
+  React Native, sans dépendance) ; le détail de transaction (écran 68)
+  affiche « Confirmé par le caissier » au lieu d'une référence opérateur.
+- [x] **7.4** `POST /auth/refresh` (rotation des jetons). Le mobile
+  renouvelle silencieusement le jeton sur un 401 **en cours
+  d'utilisation** ; au lancement, pas de renouvellement : le PIN reste
+  demandé à chaque ouverture. Limite : refresh token sans révocation
+  côté serveur (valable 30 j, purgé de l'appareil à la déconnexion).
+- [x] **7.5** Sans objet tant que le paiement in-app est désactivé (7.6) :
+  plus de paiement abandonné ni de montant à revérifier — une
+  déclaration non reçue est rejetée par le caissier. À reprendre si
+  `CINETPAY_ENABLED=true`.
+- [x] **7.6 — Décision : paiement direct au caissier.** Le membre paie
+  sur le compte de dépôt du caissier puis **déclare** son paiement
+  (écran `payment/declare` : cotisation, cagnotte, échéance de prêt) ; le
+  caissier le **confirme** ou le rejette depuis la carte « Paiements à
+  confirmer » du groupe (`/payments/group/:id/pending`), avec les mêmes
+  effets que l'ancien webhook. Il y confirme aussi les prêts accordés
+  qu'il a versés. L'initiation CinetPay est désactivée
+  (`CINETPAY_ENABLED=true` pour la réactiver ; code et webhook gardés).
+- [ ] **7.3** Optimiser le cron de retards (`notifications.service.ts`)
+  si le nombre de groupes actifs devient significatif (O(n) requêtes par
+  cycle en retard — acceptable à l'échelle MVP). Laissé volontairement.
 
 ---
 
@@ -348,7 +352,7 @@ Au passage : la déconnexion purge désormais le jeton d'accès stocké
 | 4 | Versement de cagnotte événement | — | Fait |
 | 5 | Sortie de groupe avec dette | — | Fait |
 | 6 | Notifications push | `eas init` + identifiants FCM/APNs (config) | Fait (code) |
-| 7 | Finitions mineures | — | À faire |
+| 7 | Finitions mineures | — | Fait, sauf 7.1 (choix PSP carte) et 7.3 (optimisation, plus tard) |
 
 Mettre à jour ce tableau (et cocher les cases ci-dessus) à chaque PR
 mergée qui clôt un point.

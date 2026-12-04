@@ -65,7 +65,7 @@ describe('Contrôle d’accès', () => {
     it('refuse le détail d’un prêt à un non-membre du groupe', async () => {
       const prisma = prismaWithMember(null);
       prisma.loan.findUnique.mockResolvedValue(loan);
-      const service = new LoansService(prisma as unknown as PrismaService);
+      const service = new LoansService(prisma as unknown as PrismaService, {} as never);
       await expect(service.findOne('l1', 'outsider')).rejects.toBeInstanceOf(ForbiddenException);
     });
 
@@ -73,7 +73,7 @@ describe('Contrôle d’accès', () => {
       const prisma = prismaWithMember(null);
       prisma.loan.findUnique.mockResolvedValue(loan);
       prisma.groupMember.count.mockResolvedValue(3);
-      const service = new LoansService(prisma as unknown as PrismaService);
+      const service = new LoansService(prisma as unknown as PrismaService, {} as never);
       await expect(service.findOne('l1', 'borrower')).resolves.toMatchObject({ id: 'l1' });
     });
   });

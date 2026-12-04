@@ -3,6 +3,7 @@ import type { PrismaService } from '../database/prisma.service';
 import type { NotificationsService } from '../notifications/notifications.service';
 import type { RotationService } from './rotation.service';
 import { DebtService } from './debt.service';
+import { CashierService } from './cashier.service';
 
 /**
  * Régularisation d'une dette (point 3.5) : déclarée par le membre, confirmée
@@ -51,6 +52,10 @@ describe('DebtService', () => {
       prisma as unknown as PrismaService,
       rotation as unknown as RotationService,
       notifications as unknown as NotificationsService,
+      new CashierService(
+        prisma as unknown as PrismaService,
+        notifications as unknown as NotificationsService,
+      ),
     );
     return { prisma, notifications, service };
   }
