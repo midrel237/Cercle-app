@@ -215,20 +215,27 @@ Tests : `debt.service.spec.ts`.
 
 ---
 
-## Étape 4 — Versement de cagnotte d'événement (`EVENT_PAYOUT`)
+## Étape 4 — Versement de cagnotte d'événement (`EVENT_PAYOUT`) — FAIT
 
 Même pattern que l'étape 2, à plus petite échelle, indépendant des
 étapes 2/3 mais plus simple à faire après puisque le pattern
 « transaction créée dans un `$transaction` + mise à jour de statut » aura
 déjà été posé.
 
-- [ ] **4.1** Dans `EventsService.close` (`events.service.ts:187`), créer
-  la `LedgerTransaction` `EVENT_PAYOUT` (créditée au bénéficiaire, montant
-  = somme des `EventContribution` confirmées) avant/avec le passage à
-  `CLOSED`.
+- [x] **4.1** Même règle que le versement d'un tour (Option A) : la
+  clôture (bénéficiaire ou auteur, désormais gardée contre une double
+  clôture) prévient le caissier ; le **caissier confirme avoir versé** le
+  collecté (`POST /events/:id/payout`) → `EVENT_PAYOUT` CONFIRMED au
+  bénéficiaire (somme des contributions confirmées), lié à l'évènement
+  (`GroupEvent.payoutTransactionId`, unique : pas de double versement).
+  Mobile (écran 56) : boutons « Clôturer la cagnotte » et « J'ai versé la
+  cagnotte », statut clôturée / versée.
 
-- [ ] **4.2** Test : clôture d'un événement avec 2 contributions confirmées
-  → `EVENT_PAYOUT` créé avec le bon montant.
+  *Limite* : une contribution confirmée par le webhook après le
+  versement n'y est pas incluse (reste chez le caissier).
+
+- [x] **4.2** Tests dans `events.service.spec.ts` (montant, lien,
+  caissier seul, cagnotte non clôturée, double versement, clôture).
 
 ---
 
@@ -332,7 +339,7 @@ disponibles (cf. README, "Étapes suivantes" #2).
 | 1 | Traçage prêt ↔ transaction | Étape 2 (pattern réutilisé) | Fait (branche `fix/backend-step1-loan-tracing`) |
 | 2 | Versement de tour de rotation | Étape 3 | Fait |
 | 3 | Dette & déduction d'arrérages | — | Fait |
-| 4 | Versement de cagnotte événement | — | À faire |
+| 4 | Versement de cagnotte événement | — | Fait |
 | 5 | Sortie de groupe avec dette | — | Fait |
 | 6 | Notifications push | Identifiants prod Expo | À faire |
 | 7 | Finitions mineures | — | À faire |
