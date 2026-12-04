@@ -7,17 +7,57 @@ import { PaymentsService } from './payments.service';
 import { AddPaymentMethodDto } from './dto/add-payment-method.dto';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 import { PrepareContributionDto } from './dto/prepare-contribution.dto';
+import { DecidePaymentDto } from './dto/decide-payment.dto';
+import { PaymentConfirmationService } from './payment-confirmation.service';
+import { CashierService } from '../groups/cashier.service';
+import { assertActiveMember } from '../common/membership';
+import { PrismaService } from '../database/prisma.service';
 
 @Controller('payments')
 export class PaymentsController {
   private readonly logger = new Logger(PaymentsController.name);
 
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly confirmation: PaymentConfirmationService,
+    private readonly cashier: CashierService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @UseGuards(JwtAuthGuard)
   @Post('prepare')
-  prepare(@CurrentUser() user: JwtPayload, @Body() dto: PrepareContributionDto) {
-    return this.paymentsService.prepareContribution(user.sub, dto);
+  async prepare(@CurrentUser() user: JwtPayload, @Body() dto: PrepareContributionDto) {
+    // Point 7.6 : appelé quand le membre DÉCLARE avoir payé le caissier.
+    const transaction = await this.paymentsService.prepareContribution(user.sub, dto);
+    await this.confirmation.notifyDeclared(transaction);
+    return transaction;
+  }
+
+  // Compte de dépôt du caissier, sur lequel les membres paient.
+  @UseGuards(JwtAuthGuard)
+  @Get('group/:groupId/cashier-account')
+  async cashierAccount(@CurrentUser() user: JwtPayload, @Param('groupId') groupId: string) {
+    await assertActiveMember(this.prisma, groupId, user.sub);
+    return this.cashier.account(groupId);
+  }
+
+  // Paiements déclarés / versements à faire, en attente du caissier.
+  @UseGuards(JwtAuthGuard)
+  @Get('group/:groupId/pending')
+  listPending(@CurrentUser() user: JwtPayload, @Param('groupId') groupId: string) {
+    return this.confirmation.listPending(groupId, user.sub);
+  }
+
+  // Le caissier confirme (ou rejette) un paiement déclaré.
+  @UseGuards(JwtAuthGuard)
+  @Post('group/:groupId/pending/:transactionId/decision')
+  decide(
+    @CurrentUser() user: JwtPayload,
+    @Param('groupId') groupId: string,
+    @Param('transactionId') transactionId: string,
+    @Body() dto: DecidePaymentDto,
+  ) {
+    return this.confirmation.decide(groupId, transactionId, user.sub, dto.done);
   }
 
   @UseGuards(JwtAuthGuard)

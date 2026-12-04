@@ -1,12 +1,36 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { GroupMember, LoanVote } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { CashierService } from '../groups/cashier.service';
 import { assertActiveMember } from '../common/membership';
 import { RequestLoanDto } from './dto/request-loan.dto';
 
 @Injectable()
 export class LoansService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cashier: CashierService,
+  ) {}
+
+  /** Option A (point 7.6) : le caissier verse le prêt et reçoit les remboursements. */
+  private async notifyCashier(groupId: string, borrowerId: string, kind: 'disburse' | 'repay', amount: number) {
+    const [borrower, group] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: borrowerId }, select: { fullName: true } }),
+      this.prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }),
+    ]);
+    const who = borrower?.fullName;
+    const sum = `${amount.toLocaleString('fr-FR')} FCFA`;
+    const name = group?.name ?? '';
+    await this.cashier.notify(groupId, (lang) =>
+      kind === 'disburse'
+        ? lang === 'FR'
+          ? { title: 'Prêt à verser', body: `Le prêt de ${sum} de ${who ?? 'un membre'} (« ${name} ») est signé : versez-le depuis le compte de dépôt, puis confirmez le versement dans l'app.` }
+          : { title: 'Loan to pay out', body: `${who ?? 'A member'}'s ${sum} loan ("${name}") is signed: pay it from the deposit account, then confirm the payout in the app.` }
+        : lang === 'FR'
+          ? { title: 'Paiement à confirmer', body: `${who ?? 'Un membre'} déclare vous avoir versé ${sum} (remboursement de prêt) dans « ${name} ». Confirmez la réception dans l'app.` }
+          : { title: 'Payment to confirm', body: `${who ?? 'A member'} says they paid you ${sum} (loan repayment) in "${name}". Confirm receipt in the app.` },
+    );
+  }
 
   /**
    * Écran 58 — Demande de prêt. Crée la demande en VOTING ; l'échéancier
@@ -288,7 +312,7 @@ export class LoansService {
       throw new BadRequestException('Ce contrat est déjà signé.');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const signed = await this.prisma.$transaction(async (tx) => {
       await tx.loanContract.update({
         where: { loanId },
         data: { signedByBorrower: true, signedAt: new Date() },
@@ -311,6 +335,8 @@ export class LoansService {
       });
       return updated;
     });
+    await this.notifyCashier(loan.groupId, loan.borrowerId, 'disburse', Number(loan.amount));
+    return signed;
   }
 
   /**
@@ -351,7 +377,8 @@ export class LoansService {
       throw new BadRequestException('Un remboursement est déjà en cours pour ce prêt.');
     }
 
-    return this.prisma.ledgerTransaction.create({
+    // Point 7.6 : appelé quand l'emprunteur DÉCLARE avoir payé le caissier.
+    const repayment = await this.prisma.ledgerTransaction.create({
       data: {
         groupId: loan.groupId,
         userId,
@@ -363,6 +390,8 @@ export class LoansService {
         relatedLoanId: loanId,
       },
     });
+    await this.notifyCashier(loan.groupId, userId, 'repay', Number(nextDue.amount));
+    return repayment;
   }
 
   /**

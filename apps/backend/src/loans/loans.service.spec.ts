@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { LoansService } from './loans.service';
 import { PrismaService } from '../database/prisma.service';
+import { CashierService } from '../groups/cashier.service';
 
 /**
  * Tests du module loans — garde-fous métier des prêts internes :
@@ -27,6 +28,7 @@ describe('LoansService', () => {
       providers: [
         LoansService,
         { provide: PrismaService, useValue: prisma },
+        { provide: CashierService, useValue: { notify: jest.fn() } },
       ],
     }).compile();
     service = module.get(LoansService);
