@@ -9,19 +9,24 @@ import { colors, fonts, radii, spacing } from '../../../src/theme';
 
 /**
  * Écran 71 — Célébration de cycle terminé : groupe, cycle bouclé sans
- * défaut, montant total distribué (compteur animé), taux de remboursement
- * 100 %. Roue signature en rotation + particules confetti (API Animated,
+ * ou non, montant total distribué (compteur animé), part des cotisations
+ * attendues effectivement reçues (calculée au versement — les manquantes
+ * sont reportées en dette). Roue signature en rotation + particules confetti (API Animated,
  * 12 points dorés qui tombent — célébration sobre, sans dépendance).
  */
 export default function CycleCompletedScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { id, name, cycle, distributed } = useLocalSearchParams<{
+  const { id, name, cycle, distributed, rate, defaulters } = useLocalSearchParams<{
     id: string;
     name?: string;
     cycle?: string;
     distributed?: string;
+    rate?: string;
+    defaulters?: string;
   }>();
+  const collectionRate = Number(rate ?? 100);
+  const missing = Number(defaulters ?? 0);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -32,10 +37,16 @@ export default function CycleCompletedScreen() {
           <Text style={styles.icon}>🎉</Text>
           <Text style={styles.title}>{t('cycleCelebration.title')}</Text>
           <Text style={styles.subtitle}>
-            {t('cycleCelebration.subtitle', {
-              group: name ?? '',
-              cycle: cycle ?? '',
-            })}
+            {missing > 0
+              ? t('cycleCelebration.subtitleWithDebts', {
+                  group: name ?? '',
+                  cycle: cycle ?? '',
+                  count: missing,
+                })
+              : t('cycleCelebration.subtitle', {
+                  group: name ?? '',
+                  cycle: cycle ?? '',
+                })}
           </Text>
         </PopIn>
 
@@ -51,7 +62,14 @@ export default function CycleCompletedScreen() {
             <View style={styles.statDivider} />
             <Text style={styles.statLabel}>{t('cycleCelebration.repaymentRateLabel')}</Text>
             <FadeIn delay={700}>
-              <Text style={[styles.statValue, { color: colors.success }]}>100 %</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  { color: collectionRate >= 100 ? colors.success : colors.goldDark },
+                ]}
+              >
+                {collectionRate} %
+              </Text>
             </FadeIn>
           </View>
         </PopIn>

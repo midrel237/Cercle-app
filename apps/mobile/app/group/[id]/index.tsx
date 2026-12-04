@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../../src/components/AppButton';
 import { FadeIn, Stagger, CountUp, GlowPulse } from '../../../src/components/motion';
-import { CyclePayoutReadinessDto, ExitSettlementItemDto, ExitStatus, groupsApi } from '../../../src/services/endpoints/groups';
+import {
+  CyclePayoutReadinessDto,
+  DebtPaymentItemDto,
+  ExitSettlementItemDto,
+  ExitStatus,
+  groupsApi,
+} from '../../../src/services/endpoints/groups';
 import { eventsApi, GroupEventType } from '../../../src/services/endpoints/events';
 import { useAuthStore } from '../../../src/store/auth.store';
 import { colors, fonts, radii, spacing } from '../../../src/theme';
@@ -39,7 +45,7 @@ interface GroupInfo {
   contributionAmount: string;
   cashierMemberId: string | null;
   depositAccountProvider: string | null;
-  members: { userId: string; exitStatus: ExitStatus; isActive: boolean }[];
+  members: { userId: string; exitStatus: ExitStatus; isActive: boolean; outstandingDebt: string }[];
 }
 
 interface OpenEventSummary {
@@ -87,16 +93,21 @@ export default function GroupDetailScreen() {
   const [settlements, setSettlements] = useState<ExitSettlementItemDto[]>([]);
   const [canConfirmSettlements, setCanConfirmSettlements] = useState(false);
   const [confirmingSettlement, setConfirmingSettlement] = useState<string | null>(null);
+  const [debtPayments, setDebtPayments] = useState<DebtPaymentItemDto[]>([]);
+  const [canConfirmDebts, setCanConfirmDebts] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [groupRes, statusRes, eventsRes, settlementsRes] = await Promise.all([
+      const [groupRes, statusRes, eventsRes, settlementsRes, debtRes] = await Promise.all([
         groupsApi.getOne(id),
         groupsApi.getCycleStatus(id),
         eventsApi.listForGroup(id).catch(() => null),
         groupsApi.listExitSettlements(id).catch(() => null),
+        groupsApi.listDebtPayments(id).catch(() => null),
       ]);
+      setDebtPayments(debtRes?.data.items ?? []);
+      setCanConfirmDebts(debtRes?.data.canConfirm ?? false);
       setSettlements(settlementsRes?.data.items ?? []);
       setCanConfirmSettlements(settlementsRes?.data.canConfirm ?? false);
       setGroup(groupRes.data);
@@ -131,6 +142,8 @@ export default function GroupDetailScreen() {
     setPayingOut(true);
     try {
       const { data } = await groupsApi.confirmPayout(id, status.cycle.id);
+      const expected = Number(status.cycle.expectedAmount ?? 0);
+      const rate = expected > 0 ? Math.min(100, Math.round((data.collectedAmount / expected) * 100)) : 100;
       router.replace({
         pathname: '/group/[id]/cycle-completed',
         params: {
@@ -138,6 +151,8 @@ export default function GroupDetailScreen() {
           name: data.groupName,
           cycle: String(data.cycleNumber),
           distributed: String(data.paidOutAmount),
+          rate: String(rate),
+          defaulters: String(data.defaulters.length),
         },
       });
     } catch {
@@ -159,9 +174,39 @@ export default function GroupDetailScreen() {
 
   // Sortie validée mais règlement (retards + cycles restants) pas encore
   // confirmé par le caissier : le membre reste actif jusque-là.
-  const mySettlementPending = group?.members.some(
-    (m) => m.userId === user?.id && m.exitStatus === 'SETTLEMENT_PENDING',
-  );
+  const myGroupMember = group?.members.find((m) => m.userId === user?.id);
+  const mySettlementPending = myGroupMember?.exitStatus === 'SETTLEMENT_PENDING';
+  // Dette de cotisation (tours versés sans ma part) — hors sortie en cours,
+  // où elle est incluse dans le règlement de sortie.
+  const myDebt = mySettlementPending ? 0 : Number(myGroupMember?.outstandingDebt ?? 0);
+
+  const submitDebtDecision = async (item: DebtPaymentItemDto, received: boolean) => {
+    if (!id) return;
+    setConfirmingSettlement(`debt:${item.transactionId}`);
+    try {
+      await groupsApi.decideDebtPayment(id, item.transactionId, received);
+    } catch {
+      setError(t('groupDetail.exitSettlementConfirmError'));
+    } finally {
+      setConfirmingSettlement(null);
+      load();
+    }
+  };
+
+  const decideDebt = (item: DebtPaymentItemDto, received: boolean) => {
+    const vars = {
+      name: item.fullName ?? t('groupDetail.unnamed'),
+      amount: item.amount.toLocaleString('fr-FR'),
+    };
+    Alert.alert(
+      t('groupDetail.exitSettlementAlertTitle'),
+      t(received ? 'groupDetail.debtAlertReceived' : 'groupDetail.debtAlertRejected', vars),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.confirm'), onPress: () => submitDebtDecision(item, received) },
+      ],
+    );
+  };
 
   const submitSettlement = async (item: ExitSettlementItemDto) => {
     if (!id) return;
@@ -306,6 +351,50 @@ export default function GroupDetailScreen() {
               <Text style={styles.eventsLinkTitle}>{t('groupDetail.mySettlementTitle')}</Text>
               <Text style={styles.payoutText}>{t('groupDetail.mySettlementText')}</Text>
             </Pressable>
+          </FadeIn>
+        ) : null}
+
+        {myDebt > 0 ? (
+          <FadeIn delay={100} dy={10}>
+            <Pressable
+              style={styles.payoutCard}
+              onPress={() => router.push(`/group/${id}/debt-payment`)}
+            >
+              <Text style={styles.eventsLinkTitle}>
+                {t('groupDetail.myDebtTitle', { amount: myDebt.toLocaleString('fr-FR') })}
+              </Text>
+              <Text style={styles.payoutText}>{t('groupDetail.myDebtText')}</Text>
+            </Pressable>
+          </FadeIn>
+        ) : null}
+
+        {/* Paiements de dette déclarés : le caissier confirme la réception. */}
+        {canConfirmDebts && debtPayments.length > 0 ? (
+          <FadeIn delay={120} dy={10}>
+            <View style={styles.payoutCard}>
+              <Text style={styles.eventsLinkTitle}>{t('groupDetail.debtPaymentsTitle')}</Text>
+              {debtPayments.map((item) => (
+                <View key={item.transactionId} style={styles.settlementRow}>
+                  <Text style={styles.payoutText}>
+                    {t('groupDetail.debtPaymentLine', {
+                      name: item.fullName ?? t('groupDetail.unnamed'),
+                      amount: item.amount.toLocaleString('fr-FR'),
+                    })}
+                  </Text>
+                  <AppButton
+                    label={t('groupDetail.exitSettlementConfirmReceived')}
+                    onPress={() => decideDebt(item, true)}
+                    disabled={confirmingSettlement !== null}
+                  />
+                  <AppButton
+                    label={t('groupDetail.debtNotReceived')}
+                    variant="ghost"
+                    onPress={() => decideDebt(item, false)}
+                    disabled={confirmingSettlement !== null}
+                  />
+                </View>
+              ))}
+            </View>
           </FadeIn>
         ) : null}
 

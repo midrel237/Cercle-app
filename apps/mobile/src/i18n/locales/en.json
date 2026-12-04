@@ -377,7 +377,14 @@
     "exitSettlementAlertTitle": "Confirm?",
     "exitSettlementAlertReceived": "Do you confirm you received {{amount}} FCFA from {{name}}? Their exit will become effective.",
     "exitSettlementAlertRefunded": "Do you confirm you paid {{amount}} FCFA to {{name}}?",
-    "exitSettlementConfirmError": "Couldn't confirm right now. Please try again."
+    "exitSettlementConfirmError": "Couldn't confirm right now. Please try again.",
+    "myDebtTitle": "You owe {{amount}} FCFA to the group",
+    "myDebtText": "Contributions missed on turns already paid out. Tap to settle with the cashier.",
+    "debtPaymentsTitle": "Debt payments to confirm",
+    "debtPaymentLine": "{{name}} says they paid you {{amount}} FCFA.",
+    "debtNotReceived": "Not received",
+    "debtAlertReceived": "Do you confirm you received {{amount}} FCFA from {{name}}? Their debt will be reduced accordingly.",
+    "debtAlertRejected": "Do you confirm you did NOT receive {{amount}} FCFA from {{name}}? Their declaration will be cancelled."
   },
   "groupChat": {
     "title": "Discussion",
@@ -723,8 +730,10 @@
     "title": "Cycle completed!",
     "subtitle": "{{group}} completed its cycle {{cycle}} with no missed payment.",
     "distributedLabel": "FCFA distributed",
-    "repaymentRateLabel": "Repayment rate",
-    "newCycleButton": "Start a new cycle"
+    "repaymentRateLabel": "Contributions received",
+    "newCycleButton": "Back to the group",
+    "subtitleWithDebts_one": "{{group}} completed its cycle {{cycle}}: {{count}} missing contribution, carried over as debt.",
+    "subtitleWithDebts_other": "{{group}} completed its cycle {{cycle}}: {{count}} missing contributions, carried over as debt."
   },
   "profileScreen": {
     "title": "Profile",
@@ -801,5 +810,21 @@
     "autoReply": "Thanks for your message! An advisor will reply within minutes. If your request is about a payment, keep the transaction reference at hand.",
     "typing": "Support is typing…",
     "placeholder": "Write your message…"
+  },
+  "debtScreen": {
+    "title": "Settle my debt",
+    "subtitle": "Some turns were paid out without your contribution: this amount is owed to the group. Pay it to the cashier, then declare your payment.",
+    "debtLabel": "Debt",
+    "pendingLabel": "Declared payment, pending",
+    "declareHint": "Once the transfer is done, declare it: the cashier will confirm receipt and your debt will be reduced.",
+    "pendingHint": "Your payment is waiting for the cashier's confirmation.",
+    "exitHint": "Your debt is included in your ongoing exit settlement.",
+    "noDebt": "You have no debt in this group.",
+    "declareButton": "I paid the cashier",
+    "declaring": "Sending…",
+    "declareAlertTitle": "Declare the payment?",
+    "declareAlertBody": "Do you confirm you paid {{amount}} to the cashier?",
+    "loadError": "Couldn't load your debt right now.",
+    "declareError": "Couldn't declare the payment right now. Please try again."
   }
 }
