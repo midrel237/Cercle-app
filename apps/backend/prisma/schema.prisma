@@ -361,6 +361,10 @@ enum TransactionType {
   /// Déduction appliquée sur le versement de tour d'un membre au titre
   /// d'un retard de cotisation accumulé (cf. GroupMember.outstandingDebt).
   ARREARS_DEDUCTION
+  /// Régularisation directe d'une dette (GroupMember.outstandingDebt) :
+  /// le membre paie le caissier, qui confirme la réception. Débit pour le
+  /// membre.
+  ARREARS_PAYMENT
   /// Règlement dû AU GROUPE par un membre qui quitte le groupe après avoir
   /// déjà reçu son tour : ses retards + une cotisation par cycle restant
   /// (cf. GroupMember.exitStatus). Débit pour le membre.

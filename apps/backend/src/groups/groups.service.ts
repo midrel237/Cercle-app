@@ -695,6 +695,12 @@ export class GroupsService {
     balance: Awaited<ReturnType<GroupsService['exitBalance']>>,
   ) {
     const base = { groupId, userId: member.userId, currency: 'XAF' as const, status: 'PENDING' as const };
+    // Une régularisation de dette non confirmée est absorbée par le solde
+    // de sortie (qui reprend toute la dette) : elle est annulée.
+    await tx.ledgerTransaction.updateMany({
+      where: { groupId, userId: member.userId, type: 'ARREARS_PAYMENT', status: 'PENDING' },
+      data: { status: 'FAILED' },
+    });
     if (balance.amountToSettle <= 0) {
       if (balance.amountToRefund > 0) {
         await tx.ledgerTransaction.create({
@@ -869,6 +875,14 @@ export class GroupsService {
       throw new BadRequestException('Une demande de sortie est déjà en cours pour ce membre.');
     }
     await this.rotationService.assertNotCurrentBeneficiary(groupId, userId);
+    const pendingDebtPayment = await this.prisma.ledgerTransaction.findFirst({
+      where: { groupId, userId, type: 'ARREARS_PAYMENT', status: 'PENDING' },
+    });
+    if (pendingDebtPayment) {
+      throw new ConflictException(
+        'Un paiement de dette attend la confirmation du caissier : réessayez une fois confirmé.',
+      );
+    }
 
     return this.prisma.groupMember.update({
       where: { id: member.id },
