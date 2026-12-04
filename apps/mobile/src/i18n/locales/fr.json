@@ -380,11 +380,17 @@
     "exitSettlementConfirmError": "Impossible de confirmer pour l'instant. Réessayez.",
     "myDebtTitle": "Vous devez {{amount}} FCFA au groupe",
     "myDebtText": "Cotisations manquées sur des tours déjà versés. Touchez pour régulariser auprès du caissier.",
-    "debtPaymentsTitle": "Paiements de dette à confirmer",
-    "debtPaymentLine": "{{name}} déclare vous avoir versé {{amount}} FCFA.",
     "debtNotReceived": "Pas reçu",
-    "debtAlertReceived": "Confirmez-vous avoir reçu {{amount}} FCFA de {{name}} ? Sa dette sera réduite d'autant.",
-    "debtAlertRejected": "Confirmez-vous ne pas avoir reçu {{amount}} FCFA de {{name}} ? Sa déclaration sera annulée."
+    "pendingPaymentsTitle": "Paiements à confirmer",
+    "pendingPayment_CONTRIBUTION": "{{name}} déclare avoir versé sa cotisation du cycle {{cycle}} : {{amount}} FCFA.",
+    "pendingPayment_EVENT_CONTRIBUTION": "{{name}} déclare avoir versé {{amount}} FCFA pour une cagnotte.",
+    "pendingPayment_LOAN_REPAYMENT": "{{name}} déclare avoir remboursé {{amount}} FCFA de son prêt.",
+    "pendingPayment_ARREARS_PAYMENT": "{{name}} déclare avoir réglé {{amount}} FCFA de dette.",
+    "pendingPayment_LOAN_DISBURSEMENT": "Prêt accordé à {{name}} : {{amount}} FCFA à lui verser.",
+    "paymentConfirmPaidOut": "J'ai versé le prêt",
+    "paymentAlertReceived": "Confirmez-vous avoir reçu {{amount}} FCFA de {{name}} ?",
+    "paymentAlertRejected": "Confirmez-vous ne PAS avoir reçu {{amount}} FCFA de {{name}} ? Sa déclaration sera annulée.",
+    "paymentAlertPaidOut": "Confirmez-vous avoir versé {{amount}} FCFA à {{name}} ?"
   },
   "groupChat": {
     "title": "Discussion",
@@ -396,15 +402,6 @@
     "sendError": "Impossible d'envoyer le message pour l'instant. Réessayez."
   },
   "payment": {
-    "pin": {
-      "title": "Confirmez le paiement",
-      "subtitle": "Entrez votre code secret Mobile Money pour confirmer le paiement de {{amount}} FCFA à CERCLE.",
-      "pinLabel": "Code secret opérateur",
-      "hint": "Le code reste entre vous et votre opérateur — Cercle ne le stocke jamais. Vous confirmerez aussi sur votre téléphone.",
-      "confirmButton": "Valider",
-      "loadError": "Impossible de charger le montant de la cotisation.",
-      "prepareError": "Impossible de préparer le paiement pour l'instant. Réessayez."
-    },
     "processing": {
       "title": "Confirmation en cours…",
       "subtitle": "En attente de la validation {{provider}}. Ne fermez pas l'application.",
@@ -459,6 +456,23 @@
       "dateLabel": "Date",
       "shareButton": "Partager le reçu",
       "doneButton": "Terminer"
+    },
+    "declare": {
+      "title_contribution": "Payer ma cotisation",
+      "title_event": "Participer à la cagnotte",
+      "title_loan": "Rembourser mon échéance",
+      "amountLabel": "Montant à verser",
+      "step1": "1. Envoyez ce montant à {{name}}, caissier·ère du groupe, sur le compte de dépôt :",
+      "step2": "2. Une fois le transfert fait depuis votre téléphone, déclarez-le ci-dessous.",
+      "hint": "Cercle ne détient jamais l'argent : il va directement au caissier, qui confirmera la réception dans l'app.",
+      "declareButton": "J'ai payé le caissier",
+      "sending": "Envoi…",
+      "alertTitle": "Déclarer le paiement ?",
+      "alertBody": "Confirmez-vous avoir envoyé {{amount}} au caissier ?",
+      "doneTitle": "Paiement déclaré",
+      "doneText": "{{name}} va confirmer la réception de {{amount}}. Vous serez notifié·e.",
+      "loadError": "Impossible de charger les informations de paiement.",
+      "declareError": "Impossible de déclarer le paiement pour l'instant. Réessayez."
     }
   },
   "membersScreen": {
@@ -604,8 +618,6 @@
     "contributionsSection": "Contributions",
     "waitingLabel": "En attente",
     "contributeButton": "Cotiser — {{amount}} FCFA",
-    "paying": "Préparation du paiement…",
-    "contributeError": "Impossible de préparer la cotisation pour l'instant. Réessayez.",
     "closeButton": "Clôturer la cagnotte",
     "closeAlertTitle": "Clôturer la cagnotte ?",
     "closeAlertBody": "Plus aucune cotisation ne sera acceptée. Le caissier versera ensuite le collecté au bénéficiaire.",
@@ -700,9 +712,8 @@
     "installmentAmountTitle": "Montant de l'échéance",
     "repayLoanRef": "Prêt",
     "repayMethodLabel": "Payer avec",
-    "repayMethodMomo": "MTN MoMo",
+    "repayMethodMomo": "Au caissier",
     "repayConfirmButton": "Rembourser {{amount}} FCFA",
-    "repayError": "Impossible de préparer le remboursement pour l'instant. Réessayez.",
     "repaymentConfirmedTitle": "Remboursement confirmé",
     "repaymentConfirmedSubtitle": "{{amount}} FCFA ont été transférés avec succès. Il reste {{remaining}} échéance(s) sur ce prêt.",
     "viewLoanButton": "Voir le prêt"
@@ -835,5 +846,63 @@
     "declareAlertBody": "Confirmez-vous avoir versé {{amount}} au caissier ?",
     "loadError": "Impossible de charger votre dette pour l'instant.",
     "declareError": "Impossible de déclarer le paiement pour l'instant. Réessayez."
+  },
+  "createGroupSummary": {
+    "title": "Groupe créé !",
+    "subtitle": "Vérifiez les règles du groupe puis invitez vos membres.",
+    "summaryName": "Nom",
+    "summaryAmount": "Cotisation",
+    "summaryMode": "Mode",
+    "summaryMembers": "Membres",
+    "summaryPenalty": "Pénalité de retard",
+    "summaryPenaltyNone": "Aucune",
+    "summaryDiaspora": "Ouvert à la diaspora",
+    "startButton": "Aller au groupe"
+  },
+  "createGroupInvite": {
+    "codeLabel": "Code d'invitation",
+    "subtitle": "Partagez ce code : vos proches l'utilisent pour demander à rejoindre le groupe.",
+    "shareLabel": "Partager le code",
+    "shareMessage": "Rejoins mon groupe de tontine sur Cercle avec le code {{code}}.",
+    "loadError": "Impossible de charger le groupe pour l'instant."
+  },
+  "groupSettings": {
+    "title": "Règles du groupe",
+    "rulesSection": "Règles",
+    "amountLabel": "Cotisation",
+    "amountValue": "{{amount}} FCFA",
+    "periodicityLabel": "Périodicité",
+    "penaltyLabel": "Pénalité de retard",
+    "penaltyNone": "Aucune",
+    "interestLabel": "Taux d'intérêt des prêts",
+    "interestValue": "{{rate}} %",
+    "diasporaLabel": "Ouvert à la diaspora",
+    "diasporaYes": "Oui",
+    "diasporaNo": "Non",
+    "administrationSection": "Administration",
+    "cashierLabel": "Caissier·ère",
+    "cashierNone": "Non désigné",
+    "depositAccountLabel": "Compte de dépôt",
+    "depositNone": "Non enregistré",
+    "closeGroupLabel": "Clôturer le groupe",
+    "closeGroupAlertTitle": "Clôture du groupe",
+    "closeGroupHint": "Le groupe se clôture automatiquement à la fin du dernier cycle de rotation.",
+    "notAdminHint": "Seul l'administrateur peut modifier les règles du groupe."
+  },
+  "securityScreen": {
+    "title": "Sécurité",
+    "changePinLabel": "Modifier mon code PIN",
+    "changePinHint": "Un code de vérification vous sera envoyé par SMS.",
+    "changePinSending": "Envoi du code…",
+    "changePinError": "Impossible d'envoyer le code pour l'instant. Réessayez.",
+    "biometricLabel": "Connexion biométrique",
+    "biometricOn": "Activée sur cet appareil",
+    "biometricOff": "Désactivée",
+    "devicesSection": "Appareils connectés",
+    "thisDevice": "Cet appareil",
+    "active": "Actif",
+    "disconnectAllLabel": "Déconnecter les autres appareils",
+    "disconnectAlertTitle": "Autres appareils",
+    "disconnectAlertBody": "Seul cet appareil est connecté à votre compte."
   }
 }
