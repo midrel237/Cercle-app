@@ -1,6 +1,14 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { assertActiveMember, PUBLIC_USER_SELECT } from '../common/membership';
+import { NotificationsService } from '../notifications/notifications.service';
+import { RotationService } from '../groups/rotation.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { ContributeEventDto } from './dto/contribute-event.dto';
 
@@ -17,10 +25,24 @@ import { ContributeEventDto } from './dto/contribute-event.dto';
  * transaction CONFIRMED par le webhook agrégateur — les lectures filtrent
  * sur transaction.status (cf. findForGroup/findOne). Une transaction FAILED
  * laisse la ligne remplaçable au prochain essai (upsert).
+ *
+ * Versement (étape 4) : après la clôture, le caissier verse le collecté au
+ * bénéficiaire puis le confirme (EVENT_PAYOUT CONFIRMED, lié à
+ * l'évènement) — même règle que le versement d'un tour.
  */
 @Injectable()
 export class EventsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rotationService: RotationService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  private collected(eventId: string) {
+    return this.prisma.eventContribution
+      .findMany({ where: { eventId, transaction: { status: 'CONFIRMED' } }, select: { amount: true } })
+      .then((rows) => rows.reduce((sum, c) => sum + Number(c.amount), 0));
+  }
 
   async create(userId: string, dto: CreateEventDto) {
     const membership = await this.prisma.groupMember.findUnique({
@@ -126,6 +148,11 @@ export class EventsService {
     });
     const contributorsUserIds = new Set(event.contributions.map((c) => c.userId));
 
+    const canConfirmPayout =
+      event.status === 'CLOSED' &&
+      !event.payoutTransactionId &&
+      (await this.rotationService.canConfirmPayout(event.groupId, requesterId));
+
     return {
       id: event.id,
       groupId: event.groupId,
@@ -136,6 +163,8 @@ export class EventsService {
       status: event.status,
       createdAt: event.createdAt,
       closedAt: event.closedAt,
+      paidOut: event.payoutTransactionId !== null,
+      canConfirmPayout,
       beneficiary: event.beneficiary,
       createdBy: event.createdBy,
       collectedAmount: event.contributions.reduce((sum, c) => sum + Number(c.amount), 0),
@@ -194,10 +223,95 @@ export class EventsService {
       throw new ForbiddenException('Seul le bénéficiaire ou l’auteur peut clôturer l’évènement.');
     }
 
-    return this.prisma.groupEvent.update({
-      where: { id: eventId },
+    const { count } = await this.prisma.groupEvent.updateMany({
+      where: { id: eventId, status: 'OPEN' },
       data: { status: 'CLOSED', closedAt: new Date() },
     });
+    if (count === 0) throw new ConflictException('Cet évènement est déjà clôturé.');
+
+    // Le caissier (à défaut l'admin) doit maintenant verser le collecté.
+    const [amount, members, beneficiary] = await Promise.all([
+      this.collected(eventId),
+      this.prisma.groupMember.findMany({
+        where: { groupId: event.groupId, isActive: true },
+        include: { user: { select: { language: true } }, group: { select: { name: true } } },
+      }),
+      this.prisma.user.findUnique({ where: { id: event.beneficiaryUserId }, select: PUBLIC_USER_SELECT }),
+    ]);
+    if (amount > 0) {
+      for (const member of members) {
+        if (!(await this.rotationService.canConfirmPayout(event.groupId, member.userId))) continue;
+        const fr = member.user.language === 'FR';
+        const name = beneficiary?.fullName ?? (fr ? 'le bénéficiaire' : 'the beneficiary');
+        await this.notifications.create(
+          member.userId,
+          'GROUP_ACTIVITY',
+          fr ? 'Cagnotte à verser' : 'Pot to pay out',
+          fr
+            ? `La cagnotte « ${member.group.name} » est clôturée : versez ${amount.toLocaleString('fr-FR')} FCFA à ${name}, puis confirmez le versement dans l'app.`
+            : `The "${member.group.name}" pot is closed: pay ${amount.toLocaleString('fr-FR')} FCFA to ${name}, then confirm the payout in the app.`,
+        );
+      }
+    }
+    return this.prisma.groupEvent.findUnique({ where: { id: eventId } });
+  }
+
+  /**
+   * Le caissier confirme avoir versé au bénéficiaire le collecté d'une
+   * cagnotte clôturée : EVENT_PAYOUT CONFIRMED (crédit du bénéficiaire),
+   * lié à l'évènement — un second versement est refusé.
+   */
+  async confirmPayout(eventId: string, requesterId: string) {
+    const event = await this.prisma.groupEvent.findUnique({
+      where: { id: eventId },
+      include: {
+        beneficiary: { select: { fullName: true, language: true } },
+        group: { select: { name: true } },
+      },
+    });
+    if (!event) throw new NotFoundException('Évènement introuvable.');
+    if (!(await this.rotationService.canConfirmPayout(event.groupId, requesterId))) {
+      throw new ForbiddenException('Seul le caissier du groupe peut confirmer le versement.');
+    }
+    if (event.status !== 'CLOSED') {
+      throw new BadRequestException('La cagnotte doit être clôturée avant son versement.');
+    }
+    if (event.payoutTransactionId) throw new ConflictException('Cette cagnotte est déjà versée.');
+
+    const amount = await this.collected(eventId);
+    if (amount <= 0) throw new BadRequestException('Aucune cotisation confirmée à verser.');
+
+    const payout = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.ledgerTransaction.create({
+        data: {
+          groupId: event.groupId,
+          userId: event.beneficiaryUserId,
+          type: 'EVENT_PAYOUT',
+          amount,
+          amountXaf: amount,
+          currency: 'XAF',
+          status: 'CONFIRMED',
+          confirmedAt: new Date(),
+        },
+      });
+      const { count } = await tx.groupEvent.updateMany({
+        where: { id: eventId, payoutTransactionId: null },
+        data: { payoutTransactionId: created.id },
+      });
+      if (count === 0) throw new ConflictException('Cette cagnotte est déjà versée.');
+      return created;
+    });
+
+    const fr = event.beneficiary.language === 'FR';
+    await this.notifications.create(
+      event.beneficiaryUserId,
+      'GROUP_ACTIVITY',
+      fr ? 'Cagnotte versée' : 'Pot paid out',
+      fr
+        ? `Le caissier de « ${event.group.name} » vous a versé la cagnotte : ${amount.toLocaleString('fr-FR')} FCFA.`
+        : `The cashier of "${event.group.name}" paid you the pot: ${amount.toLocaleString('fr-FR')} FCFA.`,
+    );
+    return { eventId, payoutTransactionId: payout.id, amount };
   }
 
   /**

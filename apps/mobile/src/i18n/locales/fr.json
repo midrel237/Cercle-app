@@ -605,7 +605,16 @@
     "waitingLabel": "En attente",
     "contributeButton": "Cotiser — {{amount}} FCFA",
     "paying": "Préparation du paiement…",
-    "contributeError": "Impossible de préparer la cotisation pour l'instant. Réessayez."
+    "contributeError": "Impossible de préparer la cotisation pour l'instant. Réessayez.",
+    "closeButton": "Clôturer la cagnotte",
+    "closeAlertTitle": "Clôturer la cagnotte ?",
+    "closeAlertBody": "Plus aucune cotisation ne sera acceptée. Le caissier versera ensuite le collecté au bénéficiaire.",
+    "confirmPayoutButton": "J'ai versé la cagnotte au bénéficiaire",
+    "payoutAlertTitle": "Confirmer le versement ?",
+    "payoutAlertBody": "Confirmez-vous avoir versé {{amount}} FCFA à {{name}} ?",
+    "closedAwaitingPayout": "Cagnotte clôturée : en attente du versement par le caissier.",
+    "closedPaidOut": "Cagnotte clôturée et versée au bénéficiaire.",
+    "actionError": "Action impossible pour l'instant. Réessayez."
   },
   "loansScreen": {
     "title": "Mes prêts",

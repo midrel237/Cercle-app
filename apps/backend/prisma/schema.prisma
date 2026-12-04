@@ -328,6 +328,10 @@ model GroupEvent {
   createdBy         User             @relation("EventCreator", fields: [createdById], references: [id])
   createdAt         DateTime         @default(now())
   closedAt          DateTime?
+  /// Versement de la cagnotte au bénéficiaire (EVENT_PAYOUT), confirmé par
+  /// le caissier après la clôture (Option A). Null tant que non versée.
+  payoutTransactionId String?            @unique
+  payoutTransaction   LedgerTransaction? @relation("EventPayout", fields: [payoutTransactionId], references: [id])
 
   contributions EventContribution[]
 
@@ -424,6 +428,7 @@ model LedgerTransaction {
   confirmedAt        DateTime?
 
   eventContribution  EventContribution?
+  eventPayout        GroupEvent?         @relation("EventPayout")
 
   @@index([groupId, createdAt])
   @@index([userId, createdAt])

@@ -45,6 +45,12 @@ export class EventsController {
     return this.eventsService.confirmEventContribution(dto.transactionId, user.sub);
   }
 
+  // Le caissier confirme avoir versé la cagnotte clôturée au bénéficiaire.
+  @Post(':id/payout')
+  confirmPayout(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.eventsService.confirmPayout(id, user.sub);
+  }
+
   @Post(':id/close')
   close(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
     return this.eventsService.close(id, user.sub);
