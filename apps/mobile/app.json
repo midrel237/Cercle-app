@@ -6,9 +6,6 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "backgroundColor": "#3A4372"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -17,7 +14,11 @@
       "bundleIdentifier": "com.cercle.tontine"
     },
     "android": {
-      "package": "com.cercle.tontine"
+      "package": "com.cercle.tontine",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#232C52"
+      }
     },
     "plugins": [
       "expo-router",
@@ -27,7 +28,18 @@
       [
         "expo-notifications",
         {
-          "color": "#3A4372"
+          "icon": "./assets/notification-icon.png",
+          "color": "#232C52",
+          "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#232C52"
         }
       ]
     ],
@@ -35,6 +47,10 @@
       "router": {
         "origin": false
       }
+    },
+    "icon": "./assets/icon.png",
+    "web": {
+      "favicon": "./assets/favicon.png"
     }
   }
 }
