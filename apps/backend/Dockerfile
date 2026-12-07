@@ -1,51 +1,30 @@
-# ── Build stage ──────────────────────────────────────────────────────────────
-FROM node:22-alpine AS builder
-WORKDIR /app
-
-# Copier les manifestes du monorepo
-COPY package.json package-lock.json ./
-COPY packages/ packages/
-COPY apps/backend/package.json apps/backend/
-COPY apps/mobile/package.json apps/mobile/
-
-# Installer toutes les dépendances (workspaces)
-RUN npm ci
-
-# Copier les sources backend
-COPY apps/backend/ apps/backend/
-
-# Générer le client Prisma puis compiler
-RUN npm --workspace apps/backend run prisma:generate
-RUN npm --workspace apps/backend run build
-
-# ── Runtime stage ─────────────────────────────────────────────────────────────
-FROM node:22-alpine AS runner
+FROM node:22-alpine
 WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Dépendances de prod uniquement
+# Manifestes monorepo
 COPY package.json package-lock.json ./
 COPY packages/ packages/
 COPY apps/backend/package.json apps/backend/
 COPY apps/mobile/package.json apps/mobile/
 
-RUN npm ci --omit=dev
+# Toutes les dépendances (devDependencies nécessaires pour nest build)
+RUN npm ci
 
-# Binaires Prisma compilés pour linux/alpine (workspace npm : généré à la racine)
-COPY --from=builder /app/node_modules/.prisma node_modules/.prisma
+# Sources backend
+COPY apps/backend/ apps/backend/
 
-# Build NestJS
-COPY --from=builder /app/apps/backend/dist apps/backend/dist
+# Générer le client Prisma et compiler NestJS
+RUN npm --workspace apps/backend run prisma:generate
+RUN npm --workspace apps/backend run build
 
-# Schéma et migrations Prisma (nécessaires pour prisma migrate deploy)
-COPY apps/backend/prisma/ apps/backend/prisma/
-COPY apps/backend/prisma.config.ts apps/backend/
+# Vérification : s'assure que app.module.js est bien produit
+RUN ls /app/apps/backend/dist/app.module.js
 
-# Schéma partagé
-COPY packages/ packages/
+# Supprimer les devDependencies après le build
+RUN npm prune --omit=dev
 
 EXPOSE 3000
 
-# Applique les migrations puis démarre
 CMD ["npm", "--workspace", "apps/backend", "run", "start:release"]
