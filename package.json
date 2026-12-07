@@ -27,5 +27,8 @@
     "@nestjs/passport@11.0.5": true,
     "@prisma/engines@7.10.1": true,
     "prisma@7.10.1": true
+  },
+  "dependencies": {
+    "@prisma/client": "^7.10.1"
   }
 }
