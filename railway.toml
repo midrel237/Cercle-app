@@ -1,0 +1,9 @@
+[build]
+dockerfilePath = "apps/backend/Dockerfile"
+
+[deploy]
+startCommand = "npm --workspace apps/backend run start:release"
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 60
+restartPolicyType = "on_failure"
+restartPolicyMaxRetries = 3

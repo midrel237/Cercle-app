@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -7,7 +8,13 @@ async function bootstrap() {
   // du webhook Didit (POST /api/v1/kyc/didit/webhook).
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api/v1', { exclude: ['api/v1/health'] });
+
+  // Healthcheck pour Railway / load-balancers
+  const httpAdapter = app.getHttpAdapter();
+  httpAdapter.get('/api/v1/health', (_req: Request, res: Response) => {
+    res.status(200).json({ status: 'ok' });
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
