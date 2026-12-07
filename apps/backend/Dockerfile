@@ -32,8 +32,7 @@ COPY apps/mobile/package.json apps/mobile/
 
 RUN npm ci --omit=dev
 
-# Binaires Prisma compilés pour linux/alpine
-COPY --from=builder /app/apps/backend/node_modules/.prisma apps/backend/node_modules/.prisma
+# Binaires Prisma compilés pour linux/alpine (workspace npm : généré à la racine)
 COPY --from=builder /app/node_modules/.prisma node_modules/.prisma
 
 # Build NestJS
