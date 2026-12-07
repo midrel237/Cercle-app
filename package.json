@@ -16,7 +16,6 @@
     "lint": "npm --workspace apps/mobile run lint && npm --workspace apps/backend run lint"
   },
   "devDependencies": {
-    "prisma": "^8.0.0-rc.40",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "typescript": "6.0.3"
