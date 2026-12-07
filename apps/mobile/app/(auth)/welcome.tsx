@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../src/components/AppButton';
 import { RotationMotif } from '../../src/components/RotationMotif';
+import { FadeIn, PopIn } from '../../src/components/motion';
 import { colors, fonts, spacing } from '../../src/theme';
 
 const { width } = Dimensions.get('window');
@@ -73,9 +74,28 @@ export default function WelcomeScreen() {
       >
         {SLIDES.map((slide, i) => (
           <View key={i} style={[styles.slide, { width }]}>
-            <RotationMotif size={120} activeIndex={slide.activeIndex} />
-            <Text style={styles.title}>{t(slide.titleKey)}</Text>
-            <Text style={styles.body}>{t(slide.bodyKey)}</Text>
+            {/* Remount quand la slide devient active : relance l'anim. */}
+            {i === index ? (
+              <PopIn key={`motif-${index}`}>
+                <RotationMotif size={120} activeIndex={slide.activeIndex} />
+              </PopIn>
+            ) : (
+              <RotationMotif size={120} activeIndex={slide.activeIndex} />
+            )}
+            {i === index ? (
+              <FadeIn key={`title-${index}`} delay={120} dy={10}>
+                <Text style={styles.title}>{t(slide.titleKey)}</Text>
+              </FadeIn>
+            ) : (
+              <Text style={styles.title}>{t(slide.titleKey)}</Text>
+            )}
+            {i === index ? (
+              <FadeIn key={`body-${index}`} delay={220} dy={10}>
+                <Text style={styles.body}>{t(slide.bodyKey)}</Text>
+              </FadeIn>
+            ) : (
+              <Text style={styles.body}>{t(slide.bodyKey)}</Text>
+            )}
           </View>
         ))}
       </ScrollView>

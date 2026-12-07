@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -14,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { groupsApi } from '../../src/services/endpoints/groups';
 import { useAuthStore } from '../../src/store/auth.store';
 import { RotationMotif } from '../../src/components/RotationMotif';
-import { CountUp, Stagger } from '../../src/components/motion';
+import { CountUp, FadeIn, PopIn, ShimmerCard, SlideIn, Stagger } from '../../src/components/motion';
 import { colors, fonts, radii, spacing } from '../../src/theme';
 
 /** Forme allégée de la réponse GET /groups (groups.service.findForUser). */
@@ -158,7 +157,7 @@ export default function HomeScreen() {
     }
   };
 
-  const renderGroupRow = ({ item }: { item: GroupRow }) => {
+  const renderGroupRow = ({ item, index }: { item: GroupRow; index: number }) => {
     const count = item.memberCount ?? item.members?.filter((m) => m.isActive).length ?? 0;
     const badge = badgeLabel(item.myStatus);
     const metaParts: string[] = [];
@@ -169,6 +168,7 @@ export default function HomeScreen() {
     }
     metaParts.push(t('home.group.memberCount', { count }));
     return (
+      <FadeIn delay={120 + index * 55} dy={12}>
       <Pressable
         style={({ pressed }) => [styles.groupRow, pressed && styles.groupRowPressed]}
         onPress={() => router.push(`/group/${item.id}`)}
@@ -189,38 +189,54 @@ export default function HomeScreen() {
         {badge && <Text style={[styles.badge, badgeStyle(item.myStatus)]}>{badge}</Text>}
         {!badge && <Text style={styles.chevron}>›</Text>}
       </Pressable>
+      </FadeIn>
     );
   };
 
   const renderBody = () => {
     if (loading) {
-      return <ActivityIndicator color={colors.navyDark} style={styles.centered} />;
+      return (
+        <View style={styles.listContent}>
+          <ShimmerCard style={{ marginBottom: spacing.md, backgroundColor: colors.navy, borderColor: colors.navy }} />
+          <ShimmerCard style={{ marginBottom: spacing.sm }} />
+          <ShimmerCard style={{ marginBottom: spacing.sm }} />
+          <ShimmerCard />
+        </View>
+      );
     }
     if (error) {
       return (
-        <View style={styles.centered}>
+        <FadeIn style={styles.centered} dy={10}>
           <Text style={styles.errorText}>{t('home.loadError')}</Text>
           <Pressable onPress={load} hitSlop={8}>
             <Text style={styles.retryLink}>{t('home.retry')}</Text>
           </Pressable>
-        </View>
+        </FadeIn>
       );
     }
     if (!rows || rows.length === 0) {
       // Écran 21 — état vide : deux cartes d'action (créer / rejoindre).
       return (
         <View style={styles.emptyWrap}>
-          <RotationMotif size={110} />
-          <Text style={styles.emptyTitle}>{t('home.empty.title')}</Text>
-          <Text style={styles.emptySubtitle}>{t('home.empty.subtitle')}</Text>
-          <Pressable style={styles.actionCard} onPress={() => router.push('/group/create/step-1')}>
-            <Text style={styles.actionCardTitle}>{t('home.empty.cardOneTitle')}</Text>
-            <Text style={styles.actionCardHint}>{t('home.empty.cardOneHint')}</Text>
-          </Pressable>
-          <Pressable style={styles.actionCard} onPress={() => router.push('/group/join')}>
-            <Text style={styles.actionCardTitle}>{t('home.empty.cardTwoTitle')}</Text>
-            <Text style={styles.actionCardHint}>{t('home.empty.cardTwoHint')}</Text>
-          </Pressable>
+          <PopIn>
+            <RotationMotif size={110} />
+          </PopIn>
+          <FadeIn delay={200} dy={8}>
+            <Text style={styles.emptyTitle}>{t('home.empty.title')}</Text>
+          </FadeIn>
+          <FadeIn delay={280} dy={8}>
+            <Text style={styles.emptySubtitle}>{t('home.empty.subtitle')}</Text>
+          </FadeIn>
+          <Stagger step={70} initialDelay={380} style={{ width: '100%' }}>
+            <Pressable style={styles.actionCard} onPress={() => router.push('/group/create/step-1')}>
+              <Text style={styles.actionCardTitle}>{t('home.empty.cardOneTitle')}</Text>
+              <Text style={styles.actionCardHint}>{t('home.empty.cardOneHint')}</Text>
+            </Pressable>
+            <Pressable style={styles.actionCard} onPress={() => router.push('/group/join')}>
+              <Text style={styles.actionCardTitle}>{t('home.empty.cardTwoTitle')}</Text>
+              <Text style={styles.actionCardHint}>{t('home.empty.cardTwoHint')}</Text>
+            </Pressable>
+          </Stagger>
         </View>
       );
     }
@@ -231,7 +247,7 @@ export default function HomeScreen() {
         renderItem={renderGroupRow}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
-          <Stagger step={50}>
+          <SlideIn from="top" distance={16}>
             <View style={styles.summaryCard}>
               <Text style={styles.summaryLabel}>{t('home.summary.totalLabel')}</Text>
               <CountUp value={totalContributed} style={styles.summaryAmount} suffix=" FCFA" />
@@ -242,7 +258,7 @@ export default function HomeScreen() {
                   : ` · ${t('home.summary.allUpToDate')}`}
               </Text>
             </View>
-          </Stagger>
+          </SlideIn>
         }
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.navyDark} />
@@ -253,12 +269,12 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <FadeIn style={styles.header} dy={8}>
         <Text style={styles.greeting}>
           {t('home.greeting', { name: firstName ?? t('auth.brandName') })}
         </Text>
         <Text style={styles.sectionTitle}>{t('home.myGroups')}</Text>
-      </View>
+      </FadeIn>
       {renderBody()}
     </View>
   );

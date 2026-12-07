@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
 import { colors, fonts, radii, spacing } from '../theme';
+import { DUR, EASE_OUT } from './motion';
 
 interface Props {
   label: string;
@@ -20,10 +21,10 @@ export function AppButton({ label, onPress, variant = 'primary', disabled, style
   const scale = useRef(new Animated.Value(1)).current;
 
   const animate = (to: number) => {
-    Animated.spring(scale, {
+    Animated.timing(scale, {
       toValue: to,
-      speed: 24,
-      bounciness: 4,
+      duration: DUR.press,
+      easing: EASE_OUT,
       useNativeDriver: true,
     }).start();
   };
@@ -32,7 +33,9 @@ export function AppButton({ label, onPress, variant = 'primary', disabled, style
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      onPressIn={() => !disabled && animate(0.96)}
+      hitSlop={8}
+      pressRetentionOffset={16}
+      onPressIn={() => !disabled && animate(0.97)}
       onPressOut={() => animate(1)}
     >
       <Animated.View

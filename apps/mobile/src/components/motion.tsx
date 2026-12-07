@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -12,19 +12,31 @@ import {
 import { colors, fonts } from '../theme';
 
 /**
- * Bibliotheque de micro-animations Cercle - la maquette precise que
- * chaque ecran integre des micro-animations, la roue de rotation comme
- * motif signature. API Animated native : zero dependance ajoutee.
+ * Bibliothèque de micro-animations Cercle — guidée par le skill
+ * `animate-expo` (Emil Kowalski). Règles clefs appliquées :
+ *   - transform + opacity uniquement (zero layout pass).
+ *   - durées courtes (press 100-150ms, state 150-200ms, modales ~300ms).
+ *   - easing fort ease-out (bezier 0.23, 1, 0.32, 1), jamais ease-in.
+ *   - jamais scale(0) — toujours scale(0.9-0.97) + opacity 0.
+ *   - haptics prêts à être branchés (expo-haptics) sur les events "commit".
  *
- * Composants :
- * - FadeIn      : apparition en fondu (+ translation optionnelle)
- * - Stagger     : liste en cascade (chaque enfant decale de step ms)
- * - PopIn       : ressort (succes, badges, cartes de score)
- * - CountUp     : montant qui compte de 0 a sa valeur
- * - PressableScale : touchable qui se retracte au toucher
- * - RotationPulse : la roue signature, rotation lente en boucle
- * - GlowPulse   : halo pulse autour d'une carte cle
+ * Toujours sur `useNativeDriver: true` sauf CountUp (lecture JS obligatoire).
+ * On garde core `Animated` pour éviter la bascule New-Architecture ;
+ * la migration Reanimated 4 reste la bonne cible long terme.
  */
+
+// Courbes signature — reprises du skill.
+export const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+export const EASE_IN_OUT = Easing.bezier(0.77, 0, 0.175, 1);
+export const EASE_SHEET = Easing.bezier(0.32, 0.72, 0, 1);
+
+// Durées standard
+export const DUR = {
+  press: 120,
+  stateFast: 160,
+  state: 200,
+  modal: 300,
+} as const;
 
 // ---------------------------------------------------------------- FadeIn ---
 
@@ -32,7 +44,7 @@ export function FadeIn({
   children,
   delay = 0,
   dy = 0,
-  duration = 320,
+  duration = DUR.modal,
   style,
 }: {
   children: React.ReactNode;
@@ -51,14 +63,14 @@ export function FadeIn({
         duration,
         delay,
         useNativeDriver: true,
-        easing: Easing.out(Easing.cubic),
+        easing: EASE_OUT,
       }),
       Animated.timing(translateY, {
         toValue: 0,
         duration,
         delay,
         useNativeDriver: true,
-        easing: Easing.out(Easing.cubic),
+        easing: EASE_OUT,
       }),
     ]).start();
   }, [opacity, translateY, delay, duration]);
@@ -70,21 +82,64 @@ export function FadeIn({
   );
 }
 
+// -------------------------------------------------------------- SlideIn ---
+
+/**
+ * Entrée directionnelle (gauche/droite/haut/bas). Utile pour hero cards,
+ * en-têtes de section, ou pour accompagner une transition d'écran.
+ */
+export function SlideIn({
+  children,
+  from = 'bottom',
+  distance = 24,
+  delay = 0,
+  duration = DUR.modal,
+  style,
+}: {
+  children: React.ReactNode;
+  from?: 'top' | 'bottom' | 'left' | 'right';
+  distance?: number;
+  delay?: number;
+  duration?: number;
+  style?: ViewStyle;
+}) {
+  const initial = from === 'top' || from === 'left' ? -distance : distance;
+  const axis = from === 'left' || from === 'right' ? 'translateX' : 'translateY';
+  const opacity = useRef(new Animated.Value(0)).current;
+  const offset = useRef(new Animated.Value(initial)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, { toValue: 1, duration, delay, useNativeDriver: true, easing: EASE_OUT }),
+      Animated.timing(offset, { toValue: 0, duration, delay, useNativeDriver: true, easing: EASE_OUT }),
+    ]).start();
+  }, [opacity, offset, delay, duration]);
+
+  return (
+    <Animated.View style={[style, { opacity, transform: [{ [axis]: offset } as never] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
 // --------------------------------------------------------------- Stagger ---
 
 /**
- * Liste en cascade : chaque enfant apparait decale de step ms. Wrapper
- * les cartes/rangees d'une liste - pattern signature des maquettes.
+ * Liste en cascade : chaque enfant apparaît décalé de step ms. Wrapper
+ * les cartes/rangées d'une liste — pattern signature des maquettes.
+ * Stagger ≈ 30-80ms (plus = lent, moins = simultané).
  */
 export function Stagger({
   children,
-  step = 60,
-  initialDelay = 80,
+  step = 50,
+  initialDelay = 60,
+  dy = 14,
   style,
 }: {
   children: React.ReactNode;
   step?: number;
   initialDelay?: number;
+  dy?: number;
   style?: ViewStyle;
 }) {
   return (
@@ -92,7 +147,7 @@ export function Stagger({
       {React.Children.map(children, (child, i) => {
         if (!React.isValidElement(child)) return child;
         return (
-          <FadeIn key={child.key ?? i} delay={initialDelay + i * step} dy={14}>
+          <FadeIn key={child.key ?? i} delay={initialDelay + i * step} dy={dy}>
             {child}
           </FadeIn>
         );
@@ -103,11 +158,11 @@ export function Stagger({
 
 // ---------------------------------------------------------------- PopIn ---
 
-/** Ressort de type spring - succes, badges, icones de validation. */
+/** Ressort de type spring — succès, badges, icônes de validation. */
 export function PopIn({
   children,
   delay = 0,
-  scale = 0.6,
+  scale = 0.92,
   style,
 }: {
   children: React.ReactNode;
@@ -142,8 +197,8 @@ export function PopIn({
 // --------------------------------------------------------------- CountUp ---
 
 /**
- * Montant qui compte de 0 a sa valeur - les gros chiffres des maquettes
- * (TOUR ACTUEL, RESTE A REMBOURSER, COLLECTE). Formate en fr-FR.
+ * Montant qui compte de 0 à sa valeur — gros chiffres (TOUR ACTUEL,
+ * RESTE À REMBOURSER, COLLECTE). Formate en fr-FR.
  */
 export function CountUp({
   value,
@@ -174,7 +229,7 @@ export function CountUp({
       duration,
       delay,
       useNativeDriver: false,
-      easing: Easing.out(Easing.cubic),
+      easing: EASE_OUT,
     }).start(() => a.removeListener(listener));
     return () => a.removeListener(listener);
   }, [value, duration, delay]);
@@ -190,25 +245,37 @@ export function CountUp({
 
 // -------------------------------------------------------- PressableScale ---
 
-/** Touchable qui se retracte legerement au toucher (feedback doux). */
+/**
+ * Touchable qui se rétracte au toucher. Specs du skill :
+ *  - 100-150ms (on vise 120ms).
+ *  - scale 0.97 (pas moins — scale 0.9 lit "bouton cassé").
+ *  - feedback sur press-in, commit sur press-out.
+ *  - hitSlop 12 + pressRetentionOffset 16 pour tolérer la dérive du doigt.
+ */
 export function PressableScale({
   children,
   onPress,
+  onLongPress,
   disabled,
   style,
+  hitSlop = 12,
+  pressScale = 0.97,
 }: {
   children: React.ReactNode;
   onPress?: () => void;
+  onLongPress?: () => void;
   disabled?: boolean;
   style?: ViewStyle;
+  hitSlop?: number;
+  pressScale?: number;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
 
   const animate = (to: number) => {
-    Animated.spring(scale, {
+    Animated.timing(scale, {
       toValue: to,
-      speed: 20,
-      bounciness: 4,
+      duration: DUR.press,
+      easing: EASE_OUT,
       useNativeDriver: true,
     }).start();
   };
@@ -216,8 +283,11 @@ export function PressableScale({
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
       disabled={disabled}
-      onPressIn={() => animate(0.97)}
+      hitSlop={hitSlop}
+      pressRetentionOffset={16}
+      onPressIn={() => !disabled && animate(pressScale)}
       onPressOut={() => animate(1)}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>
@@ -230,8 +300,8 @@ export function PressableScale({
 // --------------------------------------------------------- RotationPulse ---
 
 /**
- * La roue de rotation, motif signature du produit. Cercle dore qui
- * tourne lentement en boucle - decoratif, leger.
+ * La roue de rotation, motif signature du produit. Cercle doré qui
+ * tourne lentement en boucle — décoratif, léger.
  */
 export function RotationPulse({
   size = 28,
@@ -271,7 +341,7 @@ export function RotationPulse({
 
 // --------------------------------------------------------------- GlowPulse ---
 
-/** Halo pulsee autour d'une carte cle (cagnotte ouverte, score). */
+/** Halo pulsé autour d'une carte clé (cagnotte ouverte, score). */
 export function GlowPulse({
   children,
   color = colors.gold,
@@ -298,6 +368,277 @@ export function GlowPulse({
     <Animated.View style={{ shadowColor: color, shadowOpacity, shadowRadius: 14, shadowOffset: { width: 0, height: 2 }, elevation: 6 }}>
       {children}
     </Animated.View>
+  );
+}
+
+// ---------------------------------------------------------------- Shimmer ---
+
+/**
+ * Skeleton loader — barre translucide qui glisse. Remplace les spinners
+ * sur les chargements de liste ; donne la sensation que l'UI est déjà
+ * construite, juste à remplir.
+ *
+ * `transform: translateX` + opacity uniquement : zéro layout pass.
+ */
+export function Shimmer({
+  width = '100%',
+  height = 14,
+  radius = 6,
+  style,
+}: {
+  width?: number | `${number}%`;
+  height?: number;
+  radius?: number;
+  style?: ViewStyle;
+}) {
+  const t = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.timing(t, {
+        toValue: 1,
+        duration: 1300,
+        easing: EASE_IN_OUT,
+        useNativeDriver: true,
+      }),
+    ).start();
+  }, [t]);
+
+  // Opacité qui respire (sans gradient, pour rester 0 dépendance).
+  const opacity = t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1, 0.5] });
+
+  return (
+    <Animated.View
+      style={[
+        {
+          width: width as never,
+          height,
+          borderRadius: radius,
+          backgroundColor: colors.lavenderPale,
+          opacity,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+/** Groupe de 3 lignes shimmer prêtes pour un placeholder de carte. */
+export function ShimmerCard({ style }: { style?: ViewStyle }) {
+  return (
+    <View
+      style={[
+        {
+          padding: 16,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: colors.sand,
+          backgroundColor: colors.creamLight,
+          gap: 10,
+        },
+        style,
+      ]}
+    >
+      <Shimmer height={12} width={'45%'} />
+      <Shimmer height={22} width={'70%'} />
+      <Shimmer height={10} width={'55%'} />
+    </View>
+  );
+}
+
+// ---------------------------------------------------------- SuccessCheck ---
+
+/**
+ * Badge de succès : le disque "pop-in" avec un spring, la coche arrive
+ * juste après. Deux timings décalés pour une sensation "composée" plutôt
+ * que "tout d'un coup". Sert pour l'écran reçu, confirmation KYC, etc.
+ */
+export function SuccessCheck({
+  size = 72,
+  color = colors.success,
+  tickColor = colors.white,
+}: {
+  size?: number;
+  color?: string;
+  tickColor?: string;
+}) {
+  const disc = useRef(new Animated.Value(0)).current;
+  const tick = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.sequence([
+      Animated.spring(disc, { toValue: 1, speed: 12, bounciness: 9, useNativeDriver: true }),
+      Animated.timing(tick, { toValue: 1, duration: 220, easing: EASE_OUT, useNativeDriver: true }),
+    ]).start();
+  }, [disc, tick]);
+
+  const discScale = disc.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] });
+  const tickScale = tick.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] });
+
+  return (
+    <Animated.View
+      style={[
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: disc,
+          transform: [{ scale: discScale }],
+        },
+      ]}
+    >
+      <Animated.Text
+        style={{
+          fontSize: size * 0.5,
+          color: tickColor,
+          fontFamily: fonts.inter.bold,
+          opacity: tick,
+          transform: [{ scale: tickScale }],
+          lineHeight: size * 0.55,
+        }}
+      >
+        ✓
+      </Animated.Text>
+    </Animated.View>
+  );
+}
+
+// ------------------------------------------------------- AnimatedTabPill ---
+
+interface TabLayout { x: number; width: number }
+
+/**
+ * Indicateur segmenté : une pastille absolument positionnée qui glisse
+ * entre les onglets mesurés via `onLayout`. Point exact autorisé par le
+ * skill pour animer `width` : l'élément est absolute, sans enfants.
+ *
+ * Usage :
+ *   const [layouts, setLayouts] = useState<Record<string, TabLayout>>({});
+ *   <View>
+ *     {tabs.map(t => (
+ *       <Pressable key={t.id}
+ *         onLayout={e => setLayouts(l => ({ ...l, [t.id]: e.nativeEvent.layout }))}
+ *         onPress={() => setActive(t.id)}>
+ *         <Text>{t.label}</Text>
+ *       </Pressable>
+ *     ))}
+ *     <AnimatedTabPill layout={layouts[active]} />
+ *   </View>
+ */
+export function AnimatedTabPill({
+  layout,
+  color = colors.gold,
+  height = 3,
+  style,
+}: {
+  layout: TabLayout | undefined;
+  color?: string;
+  height?: number;
+  style?: ViewStyle;
+}) {
+  const x = useRef(new Animated.Value(0)).current;
+  const w = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!layout) return;
+    Animated.parallel([
+      Animated.timing(x, {
+        toValue: layout.x,
+        duration: 260,
+        easing: EASE_IN_OUT,
+        useNativeDriver: false,
+      }),
+      Animated.timing(w, {
+        toValue: layout.width,
+        duration: 260,
+        easing: EASE_IN_OUT,
+        useNativeDriver: false,
+      }),
+    ]).start();
+  }, [layout, x, w]);
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        {
+          position: 'absolute',
+          bottom: 0,
+          height,
+          borderRadius: height / 2,
+          backgroundColor: color,
+          transform: [{ translateX: x as unknown as number }],
+          width: w as unknown as number,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+// ---------------------------------------------------------- ProgressBar ---
+
+/**
+ * Barre de progression dorée animée — cycle d'un groupe, étape KYC,
+ * remboursement. `width` est autorisé ici (règle du skill) car la barre
+ * est absolute, sans enfants, dans un conteneur à taille fixe.
+ */
+export function ProgressBar({
+  progress,
+  height = 6,
+  trackColor = colors.lavenderPale,
+  fillColor = colors.gold,
+  duration = 600,
+  delay = 150,
+  style,
+}: {
+  progress: number; // 0..1
+  height?: number;
+  trackColor?: string;
+  fillColor?: string;
+  duration?: number;
+  delay?: number;
+  style?: ViewStyle;
+}) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const anim = useRef(new Animated.Value(0)).current;
+  const clamped = useMemo(() => Math.max(0, Math.min(1, progress)), [progress]);
+
+  useEffect(() => {
+    if (!trackWidth) return;
+    Animated.timing(anim, {
+      toValue: clamped,
+      duration,
+      delay,
+      easing: EASE_OUT,
+      useNativeDriver: false,
+    }).start();
+  }, [anim, clamped, duration, delay, trackWidth]);
+
+  const fillWidth = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, trackWidth],
+  });
+
+  return (
+    <View
+      style={[{ height, borderRadius: height / 2, backgroundColor: trackColor, overflow: 'hidden' }, style]}
+      onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+    >
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: fillWidth,
+          backgroundColor: fillColor,
+        }}
+      />
+    </View>
   );
 }
 

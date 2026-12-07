@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton } from '../../src/components/AppButton';
 import { paymentsApi } from '../../src/services/endpoints/payments';
 import { colors, fonts, radii, spacing } from '../../src/theme';
+import { CountUp, FadeIn, GlowPulse, SlideIn, Stagger, SuccessCheck } from '../../src/components/motion';
 
 const PROVIDER_LABEL: Record<string, string> = {
   MTN_MOMO: 'MTN MoMo',
@@ -94,34 +95,48 @@ export default function PaymentReceiptScreen() {
           <ActivityIndicator size="large" color={colors.goldDark} />
         ) : (
           <>
-            <View style={styles.successBadge}>
-              <Text style={styles.successIcon}>✓</Text>
-            </View>
-            <Text style={styles.title}>{t('payment.receipt.title')}</Text>
-            <Text style={styles.amount}>
-              {Number(amount).toLocaleString('fr-FR')} FCFA
-            </Text>
+            <GlowPulse color={colors.success}>
+              <SuccessCheck size={76} color={colors.success} />
+            </GlowPulse>
+            <FadeIn delay={260} dy={10}>
+              <Text style={styles.title}>{t('payment.receipt.title')}</Text>
+            </FadeIn>
+            <FadeIn delay={340} dy={10}>
+              <CountUp
+                value={Number(amount) || 0}
+                suffix=" FCFA"
+                delay={360}
+                duration={900}
+                style={styles.amount}
+              />
+            </FadeIn>
 
-            <View style={styles.detailCard}>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>{t('payment.receipt.operatorLabel')}</Text>
-                <Text style={styles.detailValue}>
-                  {PROVIDER_LABEL[provider] ?? provider}
-                </Text>
+            <SlideIn from="bottom" distance={16} delay={480} style={{ width: '100%' }}>
+              <View style={styles.detailCard}>
+                <Stagger step={60} initialDelay={0} dy={6}>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>{t('payment.receipt.operatorLabel')}</Text>
+                    <Text style={styles.detailValue}>
+                      {PROVIDER_LABEL[provider] ?? provider}
+                    </Text>
+                  </View>
+                  <View style={[styles.detailRow, styles.detailRowBorder]}>
+                    <Text style={styles.detailLabel}>{t('payment.receipt.refLabel')}</Text>
+                    <Text style={styles.detailValueSmall}>{reference}</Text>
+                  </View>
+                  <View style={[styles.detailRow, styles.detailRowBorder]}>
+                    <Text style={styles.detailLabel}>{t('payment.receipt.dateLabel')}</Text>
+                    <Text style={styles.detailValueSmall}>{dateLabel}</Text>
+                  </View>
+                </Stagger>
               </View>
-              <View style={[styles.detailRow, styles.detailRowBorder]}>
-                <Text style={styles.detailLabel}>{t('payment.receipt.refLabel')}</Text>
-                <Text style={styles.detailValueSmall}>{reference}</Text>
-              </View>
-              <View style={[styles.detailRow, styles.detailRowBorder]}>
-                <Text style={styles.detailLabel}>{t('payment.receipt.dateLabel')}</Text>
-                <Text style={styles.detailValueSmall}>{dateLabel}</Text>
-              </View>
-            </View>
+            </SlideIn>
 
-            <Pressable onPress={handleShare} hitSlop={8}>
-              <Text style={styles.shareLink}>{t('payment.receipt.shareButton')}</Text>
-            </Pressable>
+            <FadeIn delay={720}>
+              <Pressable onPress={handleShare} hitSlop={8}>
+                <Text style={styles.shareLink}>{t('payment.receipt.shareButton')}</Text>
+              </Pressable>
+            </FadeIn>
           </>
         )}
       </View>
